@@ -190,6 +190,9 @@
     .local-card .btn-edit { background: #FB8C00; }
     .local-card .btn-del { background: #E53935; }
     @media (max-width: 700px) { #localForm, #catForm { grid-template-columns: 1fr; } }
+    .scroll-table { max-height: 40vh; min-height: 180px; overflow: auto; }
+    .scroll-table thead th { position: sticky; top: 0; z-index: 1; }
+    .scroll-table tfoot td { position: sticky; bottom: 0; }
     .pager { display: flex; align-items: center; justify-content: space-between; gap: 12px 24px; flex-wrap: wrap; margin-top: 12px; font-size: 14px; color: var(--muted); }
     .pager label { display: flex; align-items: center; gap: 8px; margin: 0; font-weight: 600; color: var(--text); }
     .pager select { width: auto; height: 36px; padding: 4px 32px 4px 10px; font-size: 14px; }
@@ -276,7 +279,7 @@
       </div>
       <button type="button" id="fLimpar" class="link filters-clear" style="width:auto;background:none;border:none;color:var(--primary-dark);font-weight:600;cursor:pointer;padding:0 0 12px">Limpar filtros</button>
 
-      <div class="table-wrap">
+      <div class="table-wrap scroll-table">
         <table>
           <thead>
             <tr>
@@ -337,7 +340,7 @@
           </select>
         </div>
       </div>
-      <div class="table-wrap" style="max-height:60vh;overflow:auto">
+      <div class="table-wrap scroll-table">
         <table>
           <thead>
             <tr>
