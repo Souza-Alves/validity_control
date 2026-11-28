@@ -74,6 +74,18 @@
       font-family: inherit;
     }
     input:focus, select:focus { border-color: var(--primary); box-shadow: 0 0 0 2px rgba(123,173,72,.2); }
+    select {
+      -webkit-appearance: none;
+      appearance: none;
+      background-color: #fff;
+      background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 24 24' fill='none' stroke='%23777' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'><polyline points='6 9 12 15 18 9'/></svg>");
+      background-repeat: no-repeat;
+      background-position: right 12px center;
+      padding-right: 36px;
+      cursor: pointer;
+      color: var(--text);
+    }
+    .form-box input, .form-box select { height: 46px; }
     button.primary {
       background: var(--primary);
       color: white;
@@ -108,7 +120,8 @@
 
     .filters { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; margin-bottom: 16px; }
     .filters .field { margin-bottom: 0; }
-    .filters input, .filters select { padding: 8px 10px; font-size: 14px; }
+    .filters input, .filters select { padding: 8px 10px; font-size: 14px; height: 40px; }
+    .filters select { padding-right: 32px; }
     .filters button.link {
       width: auto; background: none; border: none; color: var(--primary-dark);
       font-weight: 600; cursor: pointer; padding: 8px 0; text-align: left;
