@@ -12,6 +12,9 @@ create table if not exists public.tb_catalog (
 create unique index if not exists tb_catalog_name_uq
   on public.tb_catalog (lower(name));
 
+-- Ativo/inativo do item (inativos nao aparecem no autocomplete do cadastro).
+alter table public.tb_catalog add column if not exists status boolean not null default true;
+
 alter table public.tb_catalog enable row level security;
 
 drop policy if exists "catalog_select_anon" on public.tb_catalog;
@@ -21,6 +24,10 @@ create policy "catalog_select_anon" on public.tb_catalog
 drop policy if exists "catalog_insert_anon" on public.tb_catalog;
 create policy "catalog_insert_anon" on public.tb_catalog
   for insert to anon with check (true);
+
+drop policy if exists "catalog_update_anon" on public.tb_catalog;
+create policy "catalog_update_anon" on public.tb_catalog
+  for update to anon using (true) with check (true);
 
 insert into public.tb_catalog (id, name)
 select (extract(epoch from now()) * 1000000)::bigint + row_number() over (order by t.name), t.name
@@ -41,6 +48,8 @@ create table if not exists public.tb_catalog_dev (
 create unique index if not exists tb_catalog_dev_name_uq
   on public.tb_catalog_dev (lower(name));
 
+alter table public.tb_catalog_dev add column if not exists status boolean not null default true;
+
 alter table public.tb_catalog_dev enable row level security;
 
 drop policy if exists "catalog_dev_select_anon" on public.tb_catalog_dev;
@@ -50,6 +59,10 @@ create policy "catalog_dev_select_anon" on public.tb_catalog_dev
 drop policy if exists "catalog_dev_insert_anon" on public.tb_catalog_dev;
 create policy "catalog_dev_insert_anon" on public.tb_catalog_dev
   for insert to anon with check (true);
+
+drop policy if exists "catalog_dev_update_anon" on public.tb_catalog_dev;
+create policy "catalog_dev_update_anon" on public.tb_catalog_dev
+  for update to anon using (true) with check (true);
 
 insert into public.tb_catalog_dev (id, name)
 select (extract(epoch from now()) * 1000000)::bigint + row_number() over (order by t.name), t.name

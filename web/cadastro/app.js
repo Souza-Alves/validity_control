@@ -90,6 +90,7 @@ document.querySelectorAll('.tab').forEach((btn) => {
       p.classList.toggle('active', p.id === 'panel-' + btn.dataset.tab)
     );
     if (btn.dataset.tab === 'lista') carregarLista();
+    if (btn.dataset.tab === 'catalogo') abrirCatalogo();
   });
 });
 
@@ -279,15 +280,36 @@ async function excluirLocal(l) {
 }
 
 // ===================== Catalogo + autocomplete =====================
-let catalogo = []; // nomes
+let catTodos = []; // {id, name, status} - ativos e inativos
+let catalogo = []; // nomes ATIVOS (autocomplete)
 let catalogoOk = false; // true quando a tabela tb_catalog existe
+let catalogoTemStatus = true; // false quando a coluna status ainda nao foi criada
+
+const ordenarNomes = (a, b) => a.localeCompare(b, 'pt-BR');
+
+function atualizarCatalogoAtivos() {
+  catalogo = catTodos.filter((c) => c.status).map((c) => c.name).sort(ordenarNomes);
+  const inativos = catTodos.length - catalogo.length;
+  catalogHint.textContent =
+    `${catalogo.length} produto(s) ativo(s) no catálogo` + (inativos ? ` (${inativos} inativo(s))` : '') + '.';
+}
 
 async function carregarCatalogo() {
   try {
-    const rows = await fetchAll(() => supabase.from(TB_CATALOG).select('name').order('name'));
-    catalogo = rows.map((r) => r.name).filter(Boolean);
+    let rows;
+    try {
+      rows = await fetchAll(() => supabase.from(TB_CATALOG).select('id,name,status').order('name'));
+      catalogoTemStatus = true;
+    } catch (e1) {
+      // Coluna status ainda nao criada: le sem ela (lanca erro se a tabela nao existir).
+      rows = await fetchAll(() => supabase.from(TB_CATALOG).select('id,name').order('name'));
+      catalogoTemStatus = false;
+    }
+    catTodos = rows
+      .filter((r) => r.name)
+      .map((r) => ({ id: r.id, name: r.name, status: r.status !== false }));
     catalogoOk = true;
-    catalogHint.textContent = `${catalogo.length} produto(s) no catálogo.`;
+    atualizarCatalogoAtivos();
   } catch (err) {
     // Tabela de catalogo ainda nao criada: usa os nomes ja cadastrados em tb_products.
     console.warn('Catalogo indisponivel, usando nomes de tb_products:', err.message);
@@ -299,13 +321,15 @@ async function carregarCatalogo() {
         const n = (r.name || '').trim();
         if (n && !vistos.has(norm(n))) vistos.set(norm(n), n);
       }
-      catalogo = [...vistos.values()].sort((a, b) => a.localeCompare(b, 'pt-BR'));
+      catalogo = [...vistos.values()].sort(ordenarNomes);
       catalogHint.textContent =
         'Catálogo não criado: sugestões vêm dos produtos já cadastrados (rode sql/catalogo.sql).';
     } catch (e) {
       catalogo = [];
     }
+    catTodos = [];
   }
+  renderCatalogo();
 }
 
 let sugestoes = [];
@@ -383,36 +407,28 @@ produtoInput.addEventListener('keydown', (e) => {
 });
 
 async function registrarNoCatalogo(nome) {
-  if (!catalogoOk) return;
-  if (catalogo.some((n) => norm(n) === norm(nome))) return;
-  const { error } = await supabase.from(TB_CATALOG).insert([{ id: gerarId(), name: nome }]);
-  if (error) {
-    console.warn('Nao foi possivel registrar no catalogo:', error.message);
-    return;
-  }
-  catalogo.push(nome);
-  catalogo.sort((a, b) => a.localeCompare(b, 'pt-BR'));
-  catalogHint.textContent = `${catalogo.length} produto(s) no catálogo.`;
+  await registrarVariosNoCatalogo([nome]);
 }
 
-// Registra varios nomes de uma vez (ignora os que ja existem no catalogo).
+// Registra nomes no catalogo (ignora os que ja existem, ativos ou inativos).
+// A coluna status nao e enviada: o padrao do banco e ativo.
 async function registrarVariosNoCatalogo(nomes) {
   if (!catalogoOk) return;
-  const conhecidos = new Set(catalogo.map(norm));
+  const conhecidos = new Set(catTodos.map((c) => norm(c.name)));
   const novos = [];
   for (const n of nomes) {
     const k = norm(n);
     if (k && !conhecidos.has(k)) {
       conhecidos.add(k);
-      novos.push(n);
+      novos.push({ id: gerarId(), name: n.trim() });
     }
   }
   if (!novos.length) return;
   try {
-    await gravarEmLotes(TB_CATALOG, novos.map((name) => ({ id: gerarId(), name })), 'insert');
-    catalogo.push(...novos);
-    catalogo.sort((a, b) => a.localeCompare(b, 'pt-BR'));
-    catalogHint.textContent = `${catalogo.length} produto(s) no catálogo.`;
+    await gravarEmLotes(TB_CATALOG, novos, 'insert');
+    catTodos.push(...novos.map((x) => ({ ...x, status: true })));
+    atualizarCatalogoAtivos();
+    renderCatalogo();
   } catch (err) {
     console.warn('Nao foi possivel registrar no catalogo:', err.message);
   }
@@ -459,6 +475,7 @@ $('productForm').addEventListener('submit', async (e) => {
     localSelect.value = manterLocal;
     produtoInput.focus();
     listaCarregada = false;
+    catUsoCarregado = false;
   } catch (err) {
     console.error(err);
     showMessage('Erro ao cadastrar produto: ' + err.message, 'error');
@@ -467,6 +484,258 @@ $('productForm').addEventListener('submit', async (e) => {
     submitBtn.textContent = originalText;
   }
 });
+
+// ===================== Manutencao do catalogo =====================
+let catEditandoId = null;
+let catUso = new Map(); // chave do nome -> qtd de registros em tb_products
+let catUsoCarregado = false;
+const catNomeInput = $('catNome');
+const catAtivoInput = $('catAtivo');
+const catMsg = $('catMessage');
+const LIMITE_CATALOGO = 500;
+
+// Mesma chave usada no SQL de carga do catalogo: minusculas e sem espacos nas pontas.
+const chaveNome = (s) => (s || '').toString().trim().toLowerCase();
+
+function catMessage(text, type) {
+  catMsg.textContent = text;
+  catMsg.className = text ? 'message ' + (type === 'success' ? 'success' : 'error') : 'message';
+}
+
+function atualizarRotuloCatAtivo() {
+  const l = $('catAtivoLabel');
+  l.textContent = catAtivoInput.checked ? 'Ativo' : 'Inativo';
+  l.className = catAtivoInput.checked ? 'status-on' : 'status-off';
+}
+catAtivoInput.addEventListener('change', atualizarRotuloCatAtivo);
+
+function avisoCatalogo() {
+  let txt = '';
+  if (!catalogoOk) {
+    txt = 'O catálogo ainda não existe no Supabase. Rode o script web/cadastro/sql/catalogo.sql para usar esta aba.';
+  } else if (!catalogoTemStatus) {
+    txt =
+      'A coluna "status" ainda não existe em tb_catalog (ativar/inativar desabilitado) e a edição precisa da política de UPDATE. ' +
+      'Rode novamente o script web/cadastro/sql/catalogo.sql no SQL Editor do Supabase.';
+  }
+  const el = $('catAviso');
+  el.textContent = txt;
+  el.style.display = txt ? 'block' : 'none';
+  catNomeInput.disabled = !catalogoOk;
+  $('catSalvar').disabled = !catalogoOk;
+  catAtivoInput.disabled = !catalogoOk || !catalogoTemStatus;
+}
+
+async function carregarUsoCatalogo() {
+  try {
+    const rows = await fetchAll(() => supabase.from(TB_PRODUCTS).select('id,name').order('id'));
+    catUso = new Map();
+    for (const r of rows) {
+      const k = chaveNome(r.name);
+      if (k) catUso.set(k, (catUso.get(k) || 0) + 1);
+    }
+    catUsoCarregado = true;
+  } catch (err) {
+    console.warn('Nao foi possivel contar o uso dos produtos:', err.message);
+  }
+}
+
+async function abrirCatalogo() {
+  avisoCatalogo();
+  renderCatalogo();
+  if (!catUsoCarregado) {
+    await carregarUsoCatalogo();
+    renderCatalogo();
+  }
+}
+
+function renderCatalogo() {
+  const body = $('catBody');
+  const termo = norm($('catBusca').value);
+  const filtro = $('catFiltro').value;
+  const lista = catTodos
+    .filter((c) => (!termo || norm(c.name).includes(termo)) && (!filtro || (filtro === 'ativo') === c.status))
+    .sort((a, b) => ordenarNomes(a.name, b.name));
+
+  body.innerHTML = '';
+  if (!lista.length) {
+    body.innerHTML = `<tr><td colspan="4" class="empty">${
+      catalogoOk ? 'Nenhum produto encontrado.' : 'Catálogo indisponível.'
+    }</td></tr>`;
+  }
+  for (const c of lista.slice(0, LIMITE_CATALOGO)) {
+    const tr = document.createElement('tr');
+    if (c.id === catEditandoId) tr.className = 'editing';
+
+    const tdNome = document.createElement('td');
+    tdNome.className = 'nome';
+    tdNome.appendChild(destacar(c.name, termo));
+
+    const tdSt = document.createElement('td');
+    tdSt.className = c.status ? 'status-on' : 'status-off';
+    tdSt.textContent = c.status ? 'Ativo' : 'Inativo';
+
+    const tdUso = document.createElement('td');
+    tdUso.className = 'num';
+    tdUso.title = 'Registros na lista de produtos com este nome';
+    tdUso.textContent = catUsoCarregado ? String(catUso.get(chaveNome(c.name)) || 0) : '…';
+
+    const tdAcoes = document.createElement('td');
+    const box = document.createElement('div');
+    box.className = 'row-actions';
+    const ed = document.createElement('button');
+    ed.type = 'button';
+    ed.className = 'btn-edit';
+    ed.textContent = 'Editar';
+    ed.addEventListener('click', () => editarCatalogo(c));
+    const tg = document.createElement('button');
+    tg.type = 'button';
+    tg.className = c.status ? 'btn-toggle-off' : 'btn-toggle-on';
+    tg.textContent = c.status ? 'Inativar' : 'Ativar';
+    tg.disabled = !catalogoTemStatus;
+    tg.addEventListener('click', () => alternarStatusCatalogo(c));
+    box.append(ed, tg);
+    tdAcoes.appendChild(box);
+
+    tr.append(tdNome, tdSt, tdUso, tdAcoes);
+    body.appendChild(tr);
+  }
+  const extra = lista.length > LIMITE_CATALOGO ? ` (mostrando os ${LIMITE_CATALOGO} primeiros, refine a busca)` : '';
+  $('catCount').textContent = `${lista.length} de ${catTodos.length} produto(s)${extra}`;
+}
+
+function resetarFormCatalogo() {
+  catEditandoId = null;
+  catNomeInput.value = '';
+  catAtivoInput.checked = true;
+  atualizarRotuloCatAtivo();
+  $('catFormTitle').textContent = 'Novo Produto';
+  $('catSalvar').textContent = 'Salvar';
+  $('catCancelar').style.display = 'none';
+  renderCatalogo();
+}
+
+function editarCatalogo(c) {
+  catEditandoId = c.id;
+  catNomeInput.value = c.name;
+  catAtivoInput.checked = c.status;
+  atualizarRotuloCatAtivo();
+  $('catFormTitle').textContent = 'Editar Produto';
+  $('catSalvar').textContent = 'Atualizar';
+  $('catCancelar').style.display = '';
+  catMessage('', '');
+  renderCatalogo();
+  catNomeInput.focus();
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+}
+
+async function atualizarItemCatalogo(id, campos) {
+  const { data, error } = await supabase.from(TB_CATALOG).update(campos).eq('id', id).select('id');
+  if (error) throw error;
+  if (!data || data.length !== 1) {
+    throw new Error('o Supabase não aplicou a alteração (falta a política de UPDATE; rode sql/catalogo.sql)');
+  }
+}
+
+// Renomeia, em tb_products, todos os registros com o nome antigo. Retorna quantos foram alterados.
+async function renomearProdutos(antigo, novo) {
+  const rows = await fetchAll(() => supabase.from(TB_PRODUCTS).select('id,name').order('id'));
+  const ids = rows.filter((r) => chaveNome(r.name) === chaveNome(antigo)).map((r) => r.id);
+  for (let i = 0; i < ids.length; i += 100) {
+    const parte = ids.slice(i, i + 100);
+    const { data, error } = await supabase.from(TB_PRODUCTS).update({ name: novo }).in('id', parte).select('id');
+    if (error) throw error;
+    if (!data || data.length !== parte.length) {
+      throw new Error('nem todos os produtos puderam ser atualizados (verifique as permissões da tabela)');
+    }
+  }
+  return ids.length;
+}
+
+function moverUso(antigo, novo, qtd) {
+  const ka = chaveNome(antigo);
+  const kn = chaveNome(novo);
+  if (ka === kn) return;
+  catUso.delete(ka);
+  catUso.set(kn, (catUso.get(kn) || 0) + qtd);
+}
+
+$('catCancelar').addEventListener('click', () => {
+  catMessage('', '');
+  resetarFormCatalogo();
+});
+
+$('catForm').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  catMessage('', '');
+  if (!catalogoOk) return catMessage('O catálogo ainda não existe no Supabase (rode sql/catalogo.sql).', 'error');
+
+  const nome = catNomeInput.value.trim();
+  const ativo = catAtivoInput.checked;
+  const atual = catEditandoId !== null ? catTodos.find((c) => c.id === catEditandoId) : null;
+  if (!nome) return catMessage('Informe o nome do produto.', 'error');
+  if (!catalogoTemStatus && !ativo) {
+    return catMessage('Para inativar é preciso criar a coluna status (rode sql/catalogo.sql).', 'error');
+  }
+  const mudouNome = !atual || norm(nome) !== norm(atual.name);
+  if (mudouNome && catTodos.some((c) => norm(c.name) === norm(nome) && c.id !== catEditandoId)) {
+    return catMessage(`Já existe "${nome}" no catálogo.`, 'error');
+  }
+
+  const btn = $('catSalvar');
+  btn.disabled = true;
+  try {
+    if (atual) {
+      let renomeados = 0;
+      if (atual.name !== nome) {
+        // Produtos primeiro: se falhar no meio, repetir a edicao completa o restante.
+        renomeados = await renomearProdutos(atual.name, nome);
+        moverUso(atual.name, nome, renomeados);
+        listaCarregada = false;
+      }
+      await atualizarItemCatalogo(atual.id, { name: nome, ...(catalogoTemStatus ? { status: ativo } : {}) });
+      atual.name = nome;
+      atual.status = ativo;
+      catMessage(
+        `"${nome}" atualizado.` + (renomeados ? ` ${renomeados} registro(s) renomeado(s) na lista de produtos.` : ''),
+        'success'
+      );
+    } else {
+      const novo = { id: gerarId(), name: nome, ...(catalogoTemStatus ? { status: ativo } : {}) };
+      const { error } = await supabase.from(TB_CATALOG).insert([novo]);
+      if (error) throw error;
+      catTodos.push({ id: novo.id, name: nome, status: ativo });
+      catMessage(`"${nome}" adicionado ao catálogo.`, 'success');
+    }
+    atualizarCatalogoAtivos();
+    const msg = catMsg.textContent;
+    resetarFormCatalogo();
+    catMessage(msg, 'success');
+  } catch (err) {
+    console.error(err);
+    catMessage('Erro ao salvar: ' + err.message, 'error');
+  } finally {
+    btn.disabled = !catalogoOk;
+  }
+});
+
+async function alternarStatusCatalogo(c) {
+  if (!catalogoTemStatus) return;
+  catMessage('', '');
+  try {
+    await atualizarItemCatalogo(c.id, { status: !c.status });
+    c.status = !c.status;
+    atualizarCatalogoAtivos();
+    renderCatalogo();
+    catMessage(`"${c.name}" ${c.status ? 'ativado' : 'inativado'}.`, 'success');
+  } catch (err) {
+    console.error(err);
+    catMessage('Erro ao alterar status: ' + err.message, 'error');
+  }
+}
+
+$('catBusca').addEventListener('input', renderCatalogo);
+$('catFiltro').addEventListener('change', renderCatalogo);
 
 // ===================== Lista =====================
 let produtos = [];
@@ -693,6 +962,7 @@ $('impConfirmar').addEventListener('click', async () => {
       'success'
     );
     listaCarregada = false;
+    catUsoCarregado = false;
     await carregarLocais();
   } catch (err) {
     console.error(err);

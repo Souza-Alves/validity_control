@@ -167,9 +167,16 @@
     .btn-row button { flex: 1; height: 46px; margin-top: 0; }
     button.neutral { background: #8A8F8A; color: #fff; border: none; font-weight: 700; cursor: pointer; }
     button.neutral:hover { background: #6F746F; }
-    #localForm { display: grid; grid-template-columns: 1fr 220px; gap: 20px 24px; align-items: start; }
-    #localForm .field { margin-bottom: 0; }
-    #localForm .btn-row { grid-column: 1 / -1; }
+    #localForm, #catForm { display: grid; grid-template-columns: 1fr 220px; gap: 20px 24px; align-items: start; }
+    #localForm .field, #catForm .field { margin-bottom: 0; }
+    #localForm .btn-row, #catForm .btn-row { grid-column: 1 / -1; }
+    .row-actions { display: flex; gap: 6px; white-space: nowrap; }
+    .row-actions button { width: auto; padding: 6px 12px; font-size: 12px; font-weight: 700; color: #fff; border: none; cursor: pointer; }
+    .row-actions .btn-edit { background: #FB8C00; }
+    .row-actions .btn-toggle-off { background: #8A8F8A; }
+    .row-actions .btn-toggle-on { background: var(--primary); }
+    tr.editing td { background: #EAF6E0 !important; }
+    #catBody td.nome { font-weight: 600; overflow-wrap: anywhere; }
     .locais-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); gap: 12px; margin-top: 28px; }
     .local-card {
       display: flex; align-items: center; gap: 12px; padding: 12px 16px;
@@ -182,7 +189,7 @@
     .local-card button { width: auto; padding: 6px 12px; font-size: 12px; font-weight: 700; color: #fff; border: none; cursor: pointer; }
     .local-card .btn-edit { background: #FB8C00; }
     .local-card .btn-del { background: #E53935; }
-    @media (max-width: 700px) { #localForm { grid-template-columns: 1fr; } }
+    @media (max-width: 700px) { #localForm, #catForm { grid-template-columns: 1fr; } }
     .imp-bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 12px; }
     .imp-actions { display: flex; gap: 8px; }
     .imp-actions button { width: auto; margin-top: 0; padding: 10px 18px; font-size: 14px; }
@@ -197,6 +204,7 @@
     <div class="tabs">
       <button type="button" class="tab active" data-tab="cadastro">Cadastro</button>
       <button type="button" class="tab" data-tab="lista">Lista de produtos</button>
+      <button type="button" class="tab" data-tab="catalogo">Catálogo</button>
       <button type="button" class="tab" data-tab="locais">Locais</button>
       <button type="button" class="tab" data-tab="importar">Importar</button>
     </div>
@@ -273,6 +281,62 @@
               <td id="listTotal" class="num"></td>
               <td colspan="2"></td>
             </tr>
+          </tfoot>
+        </table>
+      </div>
+    </section>
+
+    <section id="panel-catalogo" class="panel">
+      <div id="catAviso" class="message error" style="display:none;margin:0 0 16px"></div>
+      <div class="form-box">
+        <h2 id="catFormTitle" class="section-title">Novo Produto</h2>
+        <form id="catForm" autocomplete="off">
+          <div class="field">
+            <label for="catNome">Produto</label>
+            <input type="text" id="catNome" placeholder="Nome do produto" required />
+          </div>
+          <div class="field">
+            <label>Status</label>
+            <label class="switch-row" for="catAtivo">
+              <input type="checkbox" id="catAtivo" class="switch" checked />
+              <span id="catAtivoLabel" class="status-on">Ativo</span>
+            </label>
+          </div>
+          <div class="btn-row">
+            <button type="submit" id="catSalvar" class="primary">Salvar</button>
+            <button type="button" id="catCancelar" class="neutral" style="display:none">Cancelar</button>
+          </div>
+        </form>
+        <div id="catMessage" class="message"></div>
+      </div>
+
+      <div class="filters" style="margin-top:28px;grid-template-columns:2fr 1fr">
+        <div class="field">
+          <label for="catBusca">Buscar produto</label>
+          <input type="search" id="catBusca" placeholder="Digite para pesquisar (ativos e inativos)..." />
+        </div>
+        <div class="field">
+          <label for="catFiltro">Status</label>
+          <select id="catFiltro">
+            <option value="">Todos</option>
+            <option value="ativo">Ativos</option>
+            <option value="inativo">Inativos</option>
+          </select>
+        </div>
+      </div>
+      <div class="table-wrap" style="max-height:60vh;overflow:auto">
+        <table>
+          <thead>
+            <tr>
+              <th style="cursor:default">Produto</th>
+              <th style="cursor:default">Status</th>
+              <th class="num" style="cursor:default">Em uso</th>
+              <th style="cursor:default;width:1%">Ações</th>
+            </tr>
+          </thead>
+          <tbody id="catBody"></tbody>
+          <tfoot>
+            <tr><td id="catCount" colspan="4"></td></tr>
           </tfoot>
         </table>
       </div>

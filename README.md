@@ -214,6 +214,18 @@ A página tem duas abas:
 - **Excluir** é bloqueado quando o local tem produtos vinculados (mostra quantos); nesse
   caso inative o local ou remova os produtos antes.
 
+**Catálogo** (gestão dos produtos usados no autocomplete)
+- Formulário **Novo Produto / Editar Produto** com nome e chave **Ativo/Inativo**.
+- **Busca por digitação** (ignora acentos/maiúsculas) e filtro de status; a lista mostra
+  **ativos e inativos** e a coluna **Em uso** (quantos registros da lista de produtos usam o nome).
+- Botões **Editar** e **Ativar/Inativar** em cada linha. Itens **inativos** deixam de
+  aparecer nas sugestões do Cadastro, mas continuam no catálogo.
+- **Renomear propaga**: ao mudar o nome de um item, todos os registros de `tb_products` com o
+  nome antigo (inclusive vendidos/vencidos) passam a ter o novo nome, o que também vale para
+  a tela **Produtos** do app (depois de sincronizar).
+- Bloqueia nomes duplicados no catálogo. Não há exclusão (use Inativar).
+- Produtos cadastrados ou importados entram automaticamente no catálogo (como ativos).
+
 **Importar** (mesmas regras da importação do app)
 - Aceita `.xlsx` e `.xls` com as colunas `predio`, `quantidade`, `produto`, `vencimento`.
 - Remove espaços nas pontas de todos os textos e converte a data (serial do Excel,
@@ -228,7 +240,9 @@ A página tem duas abas:
 
 **Catálogo de produtos (uma vez)**: rode `web/cadastro/sql/catalogo.sql` no
 *SQL Editor* do Supabase. Ele cria `tb_catalog` e `tb_catalog_dev` (com RLS para a
-chave anon) e já popula com os nomes existentes. Enquanto o script não for rodado, o
+chave anon, incluindo UPDATE) e já popula com os nomes existentes. O script é
+idempotente: se você já o rodou antes, rode de novo para criar a coluna `status` e a
+política de UPDATE usadas pela aba **Catálogo**. Enquanto o script não for rodado, o
 autocomplete funciona usando os nomes já cadastrados em `tb_products`.
 
 Para rodar localmente, abra um terminal na pasta do projeto e execute:
