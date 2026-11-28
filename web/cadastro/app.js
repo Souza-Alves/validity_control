@@ -969,7 +969,7 @@ function abrirEdicao(p) {
   edValidade.value = dataParaTela(p.validade);
   edQtd.value = String(p.qtd);
   $('edHint').textContent = catalogoOk
-    ? 'Digite para pesquisar. Um nome igual ao do catálogo (ignorando maiúsculas) usa a grafia dele; qualquer outro, inclusive com acento diferente, é adicionado ao catálogo.'
+    ? 'Digite para pesquisar. Nome igual ao do catálogo (ignorando maiúsculas) usa a grafia dele; só acento diferente troca a grafia no catálogo (com confirmação); nome novo é adicionado.'
     : 'Catálogo indisponível: o nome pode ser digitado livremente.';
   modalEl.style.display = 'flex';
   edNome.focus();
@@ -997,13 +997,41 @@ function acharNoCatalogo(nome) {
   return catTodos.find((c) => chaveNome(c.name) === chaveNome(nome)) || null;
 }
 
+// Unico item do catalogo que difere do texto digitado SO pela acentuacao (ex.: "Rose" x "Rosê").
+// Retorna null se nao houver ou se houver mais de um (ambiguo).
+function acharPorAcento(nome) {
+  if (!catalogoOk) return null;
+  const k = chaveNome(nome);
+  const iguais = catTodos.filter((c) => norm(c.name) === norm(nome) && chaveNome(c.name) !== k);
+  return iguais.length === 1 ? iguais[0] : null;
+}
+
 // Item inativo do catalogo nao pode ser usado (a menos que seja o nome que o produto ja tem).
 function erroNomeInativo(digitado, atual) {
   if (chaveNome(digitado) === chaveNome(atual)) return null;
-  const achado = acharNoCatalogo(digitado);
+  const achado = acharNoCatalogo(digitado) || acharPorAcento(digitado);
   return achado && !achado.status
     ? `"${achado.name}" está inativo no catálogo. Ative-o na aba Catálogo para usar.`
     : null;
+}
+
+// Troca a grafia de um item do catalogo e de todos os produtos que usam o nome antigo.
+// Nunca lanca erro (o produto editado ja foi salvo antes).
+async function corrigirNomeNoCatalogo(item, novo) {
+  const antigo = item.name;
+  try {
+    const renomeados = await renomearProdutos(antigo, novo);
+    await atualizarItemCatalogo(item.id, { name: novo });
+    item.name = novo;
+    for (const x of produtos) if (chaveNome(x.produto) === chaveNome(antigo)) x.produto = novo;
+    catUsoCarregado = false;
+    atualizarCatalogoAtivos();
+    renderCatalogo();
+    return { antigo, renomeados };
+  } catch (err) {
+    console.warn('Nao foi possivel corrigir o catalogo:', err.message);
+    return { erro: err.message };
+  }
 }
 
 // Garante que o nome exista no catalogo (cria como ativo se faltar). Nunca lanca erro.
@@ -1043,6 +1071,19 @@ $('editForm').addEventListener('submit', async (e) => {
   const existente = acharNoCatalogo(digitado);
   const nomeFinal = existente ? existente.name : digitado;
 
+  // So a acentuacao difere de um item do catalogo: pede confirmacao e sobrescreve o item (em vez de criar outro).
+  const corrigir = existente ? null : acharPorAcento(digitado);
+  if (
+    corrigir &&
+    !confirm(
+      `O catálogo já tem "${corrigir.name}" (só muda a acentuação).\n\n` +
+        `Trocar para "${digitado}" no catálogo e em todos os produtos com esse nome?\n\n` +
+        'OK = trocar   |   Cancelar = voltar e escolher outra grafia'
+    )
+  ) {
+    return;
+  }
+
   const btn = $('edSalvar');
   btn.disabled = true;
   try {
@@ -1060,15 +1101,24 @@ $('editForm').addEventListener('submit', async (e) => {
     p.qtd = qtd;
     p.validade = dataParaSupabase(validade);
 
-    // Depois de salvar o produto, garante o nome no catalogo (falha aqui nao desfaz o produto).
-    const cat = await garantirNoCatalogo(nomeFinal);
+    // Depois de salvar o produto, acerta o catalogo (falha aqui nao desfaz o produto).
+    let extra = '';
+    if (corrigir) {
+      const c = await corrigirNomeNoCatalogo(corrigir, nomeFinal);
+      extra = c.erro
+        ? ` Aviso: não foi possível corrigir o catálogo (${c.erro}).`
+        : ` Catálogo corrigido: "${c.antigo}" → "${nomeFinal}"` +
+          (c.renomeados ? ` (${c.renomeados} outro(s) produto(s) renomeado(s))` : '') +
+          '.';
+    } else {
+      const cat = await garantirNoCatalogo(nomeFinal);
+      extra =
+        (cat.criado ? ' Adicionado ao catálogo.' : '') +
+        (cat.erro ? ` Aviso: não foi possível adicionar ao catálogo (${cat.erro}).` : '');
+    }
     fecharEdicao();
     renderLista();
-    listMessage(
-      `"${nomeFinal}" atualizado.` +
-        (cat.criado ? ' Adicionado ao catálogo.' : '') +
-        (cat.erro ? ` Aviso: não foi possível adicionar ao catálogo (${cat.erro}).` : '')
-    );
+    listMessage(`"${nomeFinal}" atualizado.` + extra);
   } catch (err) {
     console.error(err);
     edMessage('Erro ao salvar: ' + err.message);

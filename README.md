@@ -209,8 +209,11 @@ A página tem duas abas:
   (máscara `DD/MM/AAAA`) e **Quantidade**. O campo Produto é uma busca no **catálogo**: ao
   digitar aparecem as sugestões (só itens ativos). Se o texto for igual a um item do catálogo
   (ignorando maiúsculas/minúsculas e espaços), o produto usa a **grafia do catálogo**;
-  qualquer outro texto, **inclusive com acento diferente** (ex.: `Rosê` x `Rose`), vira o
-  nome do produto e é **adicionado ao catálogo** (ativo), sem alterar o item antigo. Itens **inativos** do catálogo não
+  se **só a acentuação** difere de um item do catálogo (ex.: `Rosê` x `Rose`), a página pede
+  **confirmação** e **sobrescreve** o item do catálogo com a nova grafia, corrigindo também
+  os outros produtos com o nome antigo (sem criar item duplicado; se houver mais de um item
+  equivalente, nada é sobrescrito); qualquer outro texto vira o nome do produto e é
+  **adicionado ao catálogo** (ativo). Itens **inativos** do catálogo não
   podem ser usados (exceto se já for o nome atual do produto). Valida data do calendário e
   quantidade inteira ≥ 0. `Esc` ou **Cancelar** fecham sem gravar.
 - **Paginação** no rodapé: **20, 40, 60, 80, 100 ou Todos** itens por página (padrão 20),
