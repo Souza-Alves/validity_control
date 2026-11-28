@@ -184,6 +184,34 @@ flutter run --dart-define=DEV_MODE=true
 flutter build web --release
 ```
 
+### Cadastro Web (standalone)
+
+Existe uma página HTML simples em `web/cadastro/` para cadastrar produtos direto no
+Supabase, sem precisar compilar o app Flutter. Útil para usar no computador enquanto
+os operadores preenchem os dados.
+
+A página oferece:
+- Combo de **locais ativos** carregados do Supabase.
+- Campos **Produto**, **Quantidade** e **Validade** com máscara `DD/MM/AAAA`.
+- Inserção direta na tabela `tb_products` (produção) do Supabase.
+
+Para rodar localmente, abra um terminal na pasta do projeto e execute:
+
+```bash
+cd web
+python3 -m http.server 8080
+```
+
+Depois acesse no navegador:
+
+```text
+http://localhost:8080/cadastro
+```
+
+> Para apontar para as tabelas de desenvolvimento (`tb_location_dev` /
+> `tb_products_dev`), edite as constantes `TB_LOCATION` e `TB_PRODUCTS` no arquivo
+> `web/cadastro/app.js`.
+
 ### Qualidade
 
 ```bash
