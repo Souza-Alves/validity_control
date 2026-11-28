@@ -398,9 +398,6 @@ async function carregarCatalogo() {
   renderCatalogo();
 }
 
-let sugestoes = [];
-let sugIdx = -1;
-
 function destacar(nome, termo) {
   const i = norm(nome).indexOf(termo);
   if (i < 0 || !termo) return document.createTextNode(nome);
@@ -412,65 +409,76 @@ function destacar(nome, termo) {
   return frag;
 }
 
-function renderSugestoes() {
-  const termo = norm(produtoInput.value);
-  sugestoes = [];
-  sugIdx = -1;
-  if (termo) {
-    const comeca = [];
-    const contem = [];
-    for (const n of catalogo) {
-      const p = norm(n).indexOf(termo);
-      if (p === 0) comeca.push(n);
-      else if (p > 0) contem.push(n);
+// Autocomplete sobre os produtos ATIVOS do catalogo (usado no Cadastro e no modal de edicao).
+function criarAutocomplete(input, ul, aoEscolher) {
+  let itens = [];
+  let idx = -1;
+  const fechar = () => (ul.style.display = 'none');
+
+  function render() {
+    const termo = norm(input.value);
+    itens = [];
+    idx = -1;
+    if (termo) {
+      const comeca = [];
+      const contem = [];
+      for (const n of catalogo) {
+        const p = norm(n).indexOf(termo);
+        if (p === 0) comeca.push(n);
+        else if (p > 0) contem.push(n);
+      }
+      itens = [...comeca, ...contem].slice(0, 8);
     }
-    sugestoes = [...comeca, ...contem].slice(0, 8);
-  }
-  sugestoesEl.innerHTML = '';
-  sugestoes.forEach((nome, i) => {
-    const li = document.createElement('li');
-    li.appendChild(destacar(nome, termo));
-    li.addEventListener('mousedown', (e) => {
-      e.preventDefault();
-      escolherSugestao(i);
+    ul.innerHTML = '';
+    itens.forEach((nome, i) => {
+      const li = document.createElement('li');
+      li.appendChild(destacar(nome, termo));
+      li.addEventListener('mousedown', (e) => {
+        e.preventDefault();
+        escolher(i);
+      });
+      ul.appendChild(li);
     });
-    sugestoesEl.appendChild(li);
-  });
-  sugestoesEl.style.display = sugestoes.length ? 'block' : 'none';
-}
-
-function marcarAtiva() {
-  [...sugestoesEl.children].forEach((li, i) => li.classList.toggle('active', i === sugIdx));
-  const ativo = sugestoesEl.children[sugIdx];
-  if (ativo) ativo.scrollIntoView({ block: 'nearest' });
-}
-
-function escolherSugestao(i) {
-  produtoInput.value = sugestoes[i];
-  sugestoesEl.style.display = 'none';
-  $('quantidade').focus();
-}
-
-produtoInput.addEventListener('input', renderSugestoes);
-produtoInput.addEventListener('focus', renderSugestoes);
-produtoInput.addEventListener('blur', () => setTimeout(() => (sugestoesEl.style.display = 'none'), 120));
-produtoInput.addEventListener('keydown', (e) => {
-  if (!sugestoes.length || sugestoesEl.style.display === 'none') return;
-  if (e.key === 'ArrowDown') {
-    e.preventDefault();
-    sugIdx = (sugIdx + 1) % sugestoes.length;
-    marcarAtiva();
-  } else if (e.key === 'ArrowUp') {
-    e.preventDefault();
-    sugIdx = (sugIdx - 1 + sugestoes.length) % sugestoes.length;
-    marcarAtiva();
-  } else if (e.key === 'Enter' && sugIdx >= 0) {
-    e.preventDefault();
-    escolherSugestao(sugIdx);
-  } else if (e.key === 'Escape') {
-    sugestoesEl.style.display = 'none';
+    ul.style.display = itens.length ? 'block' : 'none';
   }
-});
+
+  function marcar() {
+    [...ul.children].forEach((li, i) => li.classList.toggle('active', i === idx));
+    const ativo = ul.children[idx];
+    if (ativo) ativo.scrollIntoView({ block: 'nearest' });
+  }
+
+  function escolher(i) {
+    input.value = itens[i];
+    fechar();
+    if (aoEscolher) aoEscolher(itens[i]);
+  }
+
+  input.addEventListener('input', render);
+  input.addEventListener('focus', render);
+  input.addEventListener('blur', () => setTimeout(fechar, 120));
+  input.addEventListener('keydown', (e) => {
+    if (!itens.length || ul.style.display === 'none') return;
+    if (e.key === 'ArrowDown') {
+      e.preventDefault();
+      idx = (idx + 1) % itens.length;
+      marcar();
+    } else if (e.key === 'ArrowUp') {
+      e.preventDefault();
+      idx = (idx - 1 + itens.length) % itens.length;
+      marcar();
+    } else if (e.key === 'Enter' && idx >= 0) {
+      e.preventDefault();
+      escolher(idx);
+    } else if (e.key === 'Escape') {
+      e.stopPropagation();
+      fechar();
+    }
+  });
+  return { fechar };
+}
+
+criarAutocomplete(produtoInput, sugestoesEl, () => $('quantidade').focus());
 
 async function registrarNoCatalogo(nome) {
   await registrarVariosNoCatalogo([nome]);
@@ -825,6 +833,7 @@ async function carregarLista() {
       .filter((r) => ativos.has(String(r.id_location)))
       .filter((r) => r.situation !== 'Vendido' && r.situation !== 'Vencido')
       .map((r) => ({
+        id: r.id,
         localId: String(r.id_location),
         local: (r[TB_LOCATION] && r[TB_LOCATION].name) || '',
         qtd: Number(r.amount) || 0,
@@ -875,6 +884,9 @@ function renderLista() {
   }
   for (const p of paginar(lista, pgLista)) {
     const tr = document.createElement('tr');
+    tr.className = 'clickable';
+    tr.title = 'Clique para editar';
+    tr.addEventListener('click', () => abrirEdicao(p));
     const cols = [p.local, String(p.qtd), p.produto, dataParaTela(p.validade)];
     cols.forEach((txt, i) => {
       const td = document.createElement('td');
@@ -918,6 +930,113 @@ $('fLimpar').addEventListener('click', () => {
   ['fLocal', 'fBusca', 'fDe', 'fAte'].forEach((id) => ($(id).value = ''));
   pgLista.pag = 0;
   renderLista();
+});
+
+// ===================== Edicao de produto (modal) =====================
+let editando = null; // item de `produtos` em edicao
+const modalEl = $('editModal');
+const edNome = $('edNome');
+const edValidade = $('edValidade');
+const edQtd = $('edQtd');
+const edMsg = $('edMessage');
+const edAuto = criarAutocomplete(edNome, $('edSugestoes'), () => edValidade.focus());
+aplicarMascaraData(edValidade);
+
+function edMessage(text) {
+  edMsg.textContent = text;
+  edMsg.className = text ? 'message error' : 'message';
+}
+
+function listMessage(text) {
+  const el = $('listMessage');
+  el.textContent = text;
+  el.className = text ? 'message success' : 'message';
+}
+
+function abrirEdicao(p) {
+  editando = p;
+  edMessage('');
+  $('edLocal').textContent = `Local: ${p.local}`;
+  edNome.value = p.produto;
+  edValidade.value = dataParaTela(p.validade);
+  edQtd.value = String(p.qtd);
+  $('edHint').textContent = catalogoOk
+    ? 'Escolha um produto do catálogo (digite para pesquisar).'
+    : 'Catálogo indisponível: o nome pode ser digitado livremente.';
+  modalEl.style.display = 'flex';
+  edNome.focus();
+  edNome.select();
+}
+
+function fecharEdicao() {
+  edAuto.fechar();
+  modalEl.style.display = 'none';
+  editando = null;
+}
+
+$('edCancelar').addEventListener('click', fecharEdicao);
+modalEl.addEventListener('mousedown', (e) => {
+  if (e.target === modalEl) fecharEdicao();
+});
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && modalEl.style.display !== 'none') fecharEdicao();
+});
+
+// Nome final: o atual (se nao mudou) ou um item ATIVO do catalogo.
+function resolverNomeEdicao(digitado, atual) {
+  if (norm(digitado) === norm(atual)) return { nome: atual };
+  if (!catalogoOk) return { nome: digitado };
+  const achado = catTodos.find((c) => norm(c.name) === norm(digitado));
+  if (!achado) {
+    return { erro: 'Escolha um produto existente no catálogo (ou cadastre-o na aba Catálogo).' };
+  }
+  if (!achado.status) {
+    return { erro: `"${achado.name}" está inativo no catálogo. Ative-o na aba Catálogo para usar.` };
+  }
+  return { nome: achado.name };
+}
+
+$('editForm').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  if (!editando) return;
+  edMessage('');
+  const p = editando;
+  const digitado = edNome.value.trim();
+  const validade = edValidade.value.trim();
+  const qtd = Number(edQtd.value);
+
+  if (!digitado) return edMessage('Nome do produto é obrigatório.');
+  if (!validade) return edMessage('Data de validade é obrigatória.');
+  if (!validarData(validade)) return edMessage('Data de validade inválida. Use DD/MM/AAAA.');
+  if (edQtd.value.trim() === '' || !Number.isInteger(qtd) || qtd < 0) return edMessage('Quantidade inválida.');
+  const r = resolverNomeEdicao(digitado, p.produto);
+  if (r.erro) return edMessage(r.erro);
+
+  const btn = $('edSalvar');
+  btn.disabled = true;
+  try {
+    const { data, error } = await supabase
+      .from(TB_PRODUCTS)
+      .update({ name: r.nome, amount: qtd, exp_date: dataParaSupabase(validade) })
+      .eq('id', p.id)
+      .select('id');
+    if (error) throw error;
+    if (!data || data.length !== 1) {
+      throw new Error('o Supabase não aplicou a alteração (verifique as permissões da tabela)');
+    }
+    if (r.nome !== p.produto) catUsoCarregado = false;
+    p.produto = r.nome;
+    p.qtd = qtd;
+    p.validade = dataParaSupabase(validade);
+    fecharEdicao();
+    renderLista();
+    listMessage(`"${r.nome}" atualizado.`);
+  } catch (err) {
+    console.error(err);
+    edMessage('Erro ao salvar: ' + err.message);
+  } finally {
+    btn.disabled = false;
+  }
 });
 
 // ===================== Importacao de planilha =====================
