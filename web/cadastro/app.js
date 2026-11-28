@@ -969,7 +969,7 @@ function abrirEdicao(p) {
   edValidade.value = dataParaTela(p.validade);
   edQtd.value = String(p.qtd);
   $('edHint').textContent = catalogoOk
-    ? 'Digite para pesquisar no catálogo. Nomes existentes usam a grafia do catálogo; nomes novos são adicionados a ele.'
+    ? 'Digite para pesquisar. Um nome igual ao do catálogo (ignorando maiúsculas) usa a grafia dele; qualquer outro, inclusive com acento diferente, é adicionado ao catálogo.'
     : 'Catálogo indisponível: o nome pode ser digitado livremente.';
   modalEl.style.display = 'flex';
   edNome.focus();
@@ -990,22 +990,16 @@ document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape' && modalEl.style.display !== 'none') fecharEdicao();
 });
 
-// Item do catalogo que corresponde ao texto digitado (ignora acento/maiuscula/espacos).
-// Se houver mais de um, prefere o de grafia identica, depois um ativo.
+// Item do catalogo com o MESMO nome do texto digitado, ignorando so maiusculas e espacos nas pontas.
+// Acento diferente conta como nome diferente (ex.: "Rosê" nao e "Rose").
 function acharNoCatalogo(nome) {
   if (!catalogoOk) return null;
-  const iguais = catTodos.filter((c) => norm(c.name) === norm(nome));
-  return (
-    iguais.find((c) => chaveNome(c.name) === chaveNome(nome)) ||
-    iguais.find((c) => c.status) ||
-    iguais[0] ||
-    null
-  );
+  return catTodos.find((c) => chaveNome(c.name) === chaveNome(nome)) || null;
 }
 
 // Item inativo do catalogo nao pode ser usado (a menos que seja o nome que o produto ja tem).
 function erroNomeInativo(digitado, atual) {
-  if (norm(digitado) === norm(atual)) return null;
+  if (chaveNome(digitado) === chaveNome(atual)) return null;
   const achado = acharNoCatalogo(digitado);
   return achado && !achado.status
     ? `"${achado.name}" está inativo no catálogo. Ative-o na aba Catálogo para usar.`
@@ -1015,7 +1009,7 @@ function erroNomeInativo(digitado, atual) {
 // Garante que o nome exista no catalogo (cria como ativo se faltar). Nunca lanca erro.
 async function garantirNoCatalogo(nome) {
   if (!catalogoOk) return { criado: false };
-  if (catTodos.some((c) => norm(c.name) === norm(nome))) return { criado: false };
+  if (acharNoCatalogo(nome)) return { criado: false };
   try {
     const novo = { id: gerarId(), name: nome };
     await gravarEmLotes(TB_CATALOG, [novo], 'insert');
@@ -1045,7 +1039,7 @@ $('editForm').addEventListener('submit', async (e) => {
   const inativo = erroNomeInativo(digitado, p.produto);
   if (inativo) return edMessage(inativo);
 
-  // Se o nome ja existe no catalogo, usa a grafia do catalogo; senao, o texto digitado.
+  // Nome igual ao do catalogo (ignorando maiusculas): usa a grafia do catalogo; senao, o texto digitado.
   const existente = acharNoCatalogo(digitado);
   const nomeFinal = existente ? existente.name : digitado;
 
