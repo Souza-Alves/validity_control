@@ -409,7 +409,13 @@ function destacar(nome, termo) {
   return frag;
 }
 
-// Autocomplete sobre os produtos ATIVOS do catalogo (usado no Cadastro e no modal de edicao).
+// Itens sugeridos: ATIVOS do catalogo (com id). Sem catalogo, cai para nomes soltos (sem id).
+function itensSugestao() {
+  if (catalogoOk) return catTodos.filter((c) => c.status);
+  return catalogo.map((name) => ({ id: null, name }));
+}
+
+// Autocomplete (Cadastro e modal de edicao). Ao escolher, devolve o ITEM (id + nome) para quem chamou.
 function criarAutocomplete(input, ul, aoEscolher) {
   let itens = [];
   let idx = -1;
@@ -422,17 +428,18 @@ function criarAutocomplete(input, ul, aoEscolher) {
     if (termo) {
       const comeca = [];
       const contem = [];
-      for (const n of catalogo) {
-        const p = norm(n).indexOf(termo);
-        if (p === 0) comeca.push(n);
-        else if (p > 0) contem.push(n);
+      for (const it of itensSugestao()) {
+        const p = norm(it.name).indexOf(termo);
+        if (p === 0) comeca.push(it);
+        else if (p > 0) contem.push(it);
       }
-      itens = [...comeca, ...contem].slice(0, 8);
+      const ordem = (x, y) => ordenarNomes(x.name, y.name);
+      itens = [...comeca.sort(ordem), ...contem.sort(ordem)].slice(0, 8);
     }
     ul.innerHTML = '';
-    itens.forEach((nome, i) => {
+    itens.forEach((it, i) => {
       const li = document.createElement('li');
-      li.appendChild(destacar(nome, termo));
+      li.appendChild(destacar(it.name, termo));
       li.addEventListener('mousedown', (e) => {
         e.preventDefault();
         escolher(i);
@@ -449,7 +456,7 @@ function criarAutocomplete(input, ul, aoEscolher) {
   }
 
   function escolher(i) {
-    input.value = itens[i];
+    input.value = itens[i].name;
     fechar();
     if (aoEscolher) aoEscolher(itens[i]);
   }
@@ -947,7 +954,15 @@ const edNome = $('edNome');
 const edValidade = $('edValidade');
 const edQtd = $('edQtd');
 const edMsg = $('edMessage');
-const edAuto = criarAutocomplete(edNome, $('edSugestoes'), () => edValidade.focus());
+let edItem = null; // item do catalogo escolhido na busca (guarda o id)
+const edAuto = criarAutocomplete(edNome, $('edSugestoes'), (item) => {
+  edItem = item;
+  edValidade.focus();
+});
+// Se o texto deixar de ser o do item escolhido, a escolha e descartada.
+edNome.addEventListener('input', () => {
+  if (edItem && edNome.value !== edItem.name) edItem = null;
+});
 aplicarMascaraData(edValidade);
 
 function edMessage(text) {
@@ -963,13 +978,14 @@ function listMessage(text) {
 
 function abrirEdicao(p) {
   editando = p;
+  edItem = null;
   edMessage('');
   $('edLocal').textContent = `Local: ${p.local}`;
   edNome.value = p.produto;
   edValidade.value = dataParaTela(p.validade);
   edQtd.value = String(p.qtd);
   $('edHint').textContent = catalogoOk
-    ? 'Digite para pesquisar. Nome igual ao do catálogo (ignorando maiúsculas) usa a grafia dele; só acento diferente troca a grafia no catálogo (com confirmação); nome novo é adicionado.'
+    ? 'Digite para pesquisar. Escolher uma sugestão usa a grafia do catálogo; digitar outra grafia do mesmo nome troca o catálogo (com confirmação); nome novo é adicionado.'
     : 'Catálogo indisponível: o nome pode ser digitado livremente.';
   modalEl.style.display = 'flex';
   edNome.focus();
@@ -990,26 +1006,26 @@ document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape' && modalEl.style.display !== 'none') fecharEdicao();
 });
 
-// Item do catalogo com o MESMO nome do texto digitado, ignorando so maiusculas e espacos nas pontas.
-// Acento diferente conta como nome diferente (ex.: "Rosê" nao e "Rose").
-function acharNoCatalogo(nome) {
+// Item do catalogo que o texto digitado representa (ignora caixa, acento e espacos):
+// 1) o escolhido na busca (por id); 2) grafia identica; 3) mesmo texto ignorando caixa; 4) unico equivalente.
+function acharAlvoCatalogo(nome) {
   if (!catalogoOk) return null;
-  return catTodos.find((c) => chaveNome(c.name) === chaveNome(nome)) || null;
-}
-
-// Unico item do catalogo que difere do texto digitado SO pela acentuacao (ex.: "Rose" x "Rosê").
-// Retorna null se nao houver ou se houver mais de um (ambiguo).
-function acharPorAcento(nome) {
-  if (!catalogoOk) return null;
-  const k = chaveNome(nome);
-  const iguais = catTodos.filter((c) => norm(c.name) === norm(nome) && chaveNome(c.name) !== k);
-  return iguais.length === 1 ? iguais[0] : null;
+  if (edItem && edItem.id != null && edItem.name === nome) {
+    const escolhido = catTodos.find((c) => c.id === edItem.id);
+    if (escolhido) return escolhido;
+  }
+  const iguais = catTodos.filter((c) => norm(c.name) === norm(nome));
+  return (
+    iguais.find((c) => c.name === nome) ||
+    iguais.find((c) => chaveNome(c.name) === chaveNome(nome)) ||
+    (iguais.length === 1 ? iguais[0] : null)
+  );
 }
 
 // Item inativo do catalogo nao pode ser usado (a menos que seja o nome que o produto ja tem).
 function erroNomeInativo(digitado, atual) {
   if (chaveNome(digitado) === chaveNome(atual)) return null;
-  const achado = acharNoCatalogo(digitado) || acharPorAcento(digitado);
+  const achado = acharAlvoCatalogo(digitado);
   return achado && !achado.status
     ? `"${achado.name}" está inativo no catálogo. Ative-o na aba Catálogo para usar.`
     : null;
@@ -1037,7 +1053,7 @@ async function corrigirNomeNoCatalogo(item, novo) {
 // Garante que o nome exista no catalogo (cria como ativo se faltar). Nunca lanca erro.
 async function garantirNoCatalogo(nome) {
   if (!catalogoOk) return { criado: false };
-  if (acharNoCatalogo(nome)) return { criado: false };
+  if (acharAlvoCatalogo(nome)) return { criado: false };
   try {
     const novo = { id: gerarId(), name: nome };
     await gravarEmLotes(TB_CATALOG, [novo], 'insert');
@@ -1067,18 +1083,21 @@ $('editForm').addEventListener('submit', async (e) => {
   const inativo = erroNomeInativo(digitado, p.produto);
   if (inativo) return edMessage(inativo);
 
-  // Nome igual ao do catalogo (ignorando maiusculas): usa a grafia do catalogo; senao, o texto digitado.
-  const existente = acharNoCatalogo(digitado);
-  const nomeFinal = existente ? existente.name : digitado;
-
-  // So a acentuacao difere de um item do catalogo: pede confirmacao e sobrescreve o item (em vez de criar outro).
-  const corrigir = existente ? null : acharPorAcento(digitado);
+  // Qual item do catalogo o texto representa? (o escolhido na busca, por id, ou o equivalente)
+  const alvo = acharAlvoCatalogo(digitado);
+  const inalterado = digitado === p.produto;
+  let nomeFinal = digitado;
+  let corrigir = null; // item do catalogo cuja grafia sera sobrescrita
+  if (alvo) {
+    if (alvo.name === digitado || (edItem && edItem.id === alvo.id)) nomeFinal = alvo.name;
+    else if (!inalterado) corrigir = alvo;
+  }
   if (
     corrigir &&
     !confirm(
-      `O catálogo já tem "${corrigir.name}" (só muda a acentuação).\n\n` +
-        `Trocar para "${digitado}" no catálogo e em todos os produtos com esse nome?\n\n` +
-        'OK = trocar   |   Cancelar = voltar e escolher outra grafia'
+      `O catálogo já tem "${corrigir.name}".\n\n` +
+        `Trocar a grafia para "${digitado}" no catálogo e em todos os produtos com esse nome?\n\n` +
+        'OK = trocar   |   Cancelar = voltar (escolha a sugestão para usar a grafia do catálogo)'
     )
   ) {
     return;
