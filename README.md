@@ -207,9 +207,10 @@ A página tem duas abas:
   clicar no cabeçalho; total de quantidade no rodapé (considera todos os itens filtrados).
 - **Editar ao clicar na linha** (modal, como no app): altera **Produto**, **Validade**
   (máscara `DD/MM/AAAA`) e **Quantidade**. O campo Produto é uma busca no **catálogo**: ao
-  digitar aparecem as sugestões (só itens ativos). O produto passa a ter **exatamente o nome
-  digitado** e, se esse nome ainda não existir no catálogo, ele é **adicionado ao catálogo**
-  (ativo); se já existir, o catálogo não muda nem duplica. Itens **inativos** do catálogo não
+  digitar aparecem as sugestões (só itens ativos). Se o nome já existir no catálogo (mesmo
+  sem acento ou com outra caixa), o produto passa a usar a **grafia do catálogo**; se não
+  existir, o texto digitado vira o nome do produto e é **adicionado ao catálogo** (ativo).
+  O catálogo nunca duplica. Itens **inativos** do catálogo não
   podem ser usados (exceto se já for o nome atual do produto). Valida data do calendário e
   quantidade inteira ≥ 0. `Esc` ou **Cancelar** fecham sem gravar.
 - **Paginação** no rodapé: **20, 40, 60, 80, 100 ou Todos** itens por página (padrão 20),

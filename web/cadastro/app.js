@@ -969,7 +969,7 @@ function abrirEdicao(p) {
   edValidade.value = dataParaTela(p.validade);
   edQtd.value = String(p.qtd);
   $('edHint').textContent = catalogoOk
-    ? 'Digite para pesquisar no catálogo. Se o nome não existir, ele será adicionado ao catálogo.'
+    ? 'Digite para pesquisar no catálogo. Nomes existentes usam a grafia do catálogo; nomes novos são adicionados a ele.'
     : 'Catálogo indisponível: o nome pode ser digitado livremente.';
   modalEl.style.display = 'flex';
   edNome.focus();
@@ -990,10 +990,23 @@ document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape' && modalEl.style.display !== 'none') fecharEdicao();
 });
 
+// Item do catalogo que corresponde ao texto digitado (ignora acento/maiuscula/espacos).
+// Se houver mais de um, prefere o de grafia identica, depois um ativo.
+function acharNoCatalogo(nome) {
+  if (!catalogoOk) return null;
+  const iguais = catTodos.filter((c) => norm(c.name) === norm(nome));
+  return (
+    iguais.find((c) => chaveNome(c.name) === chaveNome(nome)) ||
+    iguais.find((c) => c.status) ||
+    iguais[0] ||
+    null
+  );
+}
+
 // Item inativo do catalogo nao pode ser usado (a menos que seja o nome que o produto ja tem).
 function erroNomeInativo(digitado, atual) {
-  if (!catalogoOk || norm(digitado) === norm(atual)) return null;
-  const achado = catTodos.find((c) => norm(c.name) === norm(digitado));
+  if (norm(digitado) === norm(atual)) return null;
+  const achado = acharNoCatalogo(digitado);
   return achado && !achado.status
     ? `"${achado.name}" está inativo no catálogo. Ative-o na aba Catálogo para usar.`
     : null;
@@ -1032,30 +1045,33 @@ $('editForm').addEventListener('submit', async (e) => {
   const inativo = erroNomeInativo(digitado, p.produto);
   if (inativo) return edMessage(inativo);
 
+  // Se o nome ja existe no catalogo, usa a grafia do catalogo; senao, o texto digitado.
+  const existente = acharNoCatalogo(digitado);
+  const nomeFinal = existente ? existente.name : digitado;
+
   const btn = $('edSalvar');
   btn.disabled = true;
   try {
-    // O produto passa a ter exatamente o nome digitado.
     const { data, error } = await supabase
       .from(TB_PRODUCTS)
-      .update({ name: digitado, amount: qtd, exp_date: dataParaSupabase(validade) })
+      .update({ name: nomeFinal, amount: qtd, exp_date: dataParaSupabase(validade) })
       .eq('id', p.id)
       .select('id');
     if (error) throw error;
     if (!data || data.length !== 1) {
       throw new Error('o Supabase não aplicou a alteração (verifique as permissões da tabela)');
     }
-    if (digitado !== p.produto) catUsoCarregado = false;
-    p.produto = digitado;
+    if (nomeFinal !== p.produto) catUsoCarregado = false;
+    p.produto = nomeFinal;
     p.qtd = qtd;
     p.validade = dataParaSupabase(validade);
 
     // Depois de salvar o produto, garante o nome no catalogo (falha aqui nao desfaz o produto).
-    const cat = await garantirNoCatalogo(digitado);
+    const cat = await garantirNoCatalogo(nomeFinal);
     fecharEdicao();
     renderLista();
     listMessage(
-      `"${digitado}" atualizado.` +
+      `"${nomeFinal}" atualizado.` +
         (cat.criado ? ' Adicionado ao catálogo.' : '') +
         (cat.erro ? ` Aviso: não foi possível adicionar ao catálogo (${cat.erro}).` : '')
     );
