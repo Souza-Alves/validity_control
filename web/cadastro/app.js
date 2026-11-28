@@ -89,18 +89,21 @@ document.querySelectorAll('.tab').forEach((btn) => {
 });
 
 // ===================== Locais =====================
-let locais = [];
+let todosLocais = []; // ativos e inativos (aba Locais)
+let locais = []; // somente ativos (combos e lista)
 
 async function carregarLocais() {
   try {
     const { data, error } = await supabase
       .from(TB_LOCATION)
       .select('*')
-      .eq('status', true)
       .order('name', { ascending: true });
     if (error) throw error;
-    locais = data || [];
+    todosLocais = data || [];
+    locais = todosLocais.filter((l) => l.status === true);
 
+    const selecionado = localSelect.value;
+    const filtroSel = $('fLocal').value;
     localSelect.innerHTML = '<option value="">Selecione o local</option>';
     $('fLocal').innerHTML = '<option value="">Todos</option>';
     for (const l of locais) {
@@ -111,10 +114,162 @@ async function carregarLocais() {
       $('fLocal').appendChild(new Option(nome, String(l.id)));
     }
     if (locais.length === 0) localSelect.options[0].textContent = 'Nenhum local ativo encontrado';
+    localSelect.value = selecionado;
+    $('fLocal').value = filtroSel;
+    renderLocais();
   } catch (err) {
     console.error(err);
     localSelect.innerHTML = '<option value="">Erro ao carregar locais</option>';
     showMessage('Erro ao carregar locais: ' + err.message, 'error');
+  }
+}
+
+// ===================== Manutencao de locais =====================
+let editandoLocalId = null;
+const localNomeInput = $('localNome');
+const localAtivoInput = $('localAtivo');
+const localMsg = $('localMessage');
+
+function localMessage(text, type) {
+  localMsg.textContent = text;
+  localMsg.className = 'message ' + (type === 'success' ? 'success' : 'error');
+}
+
+function atualizarRotuloAtivo() {
+  const l = $('localAtivoLabel');
+  l.textContent = localAtivoInput.checked ? 'Ativo' : 'Inativo';
+  l.className = localAtivoInput.checked ? 'status-on' : 'status-off';
+}
+localAtivoInput.addEventListener('change', atualizarRotuloAtivo);
+
+function resetarFormLocal() {
+  editandoLocalId = null;
+  localNomeInput.value = '';
+  localAtivoInput.checked = true;
+  atualizarRotuloAtivo();
+  $('localFormTitle').textContent = 'Novo Local';
+  $('localSalvar').textContent = 'Salvar';
+  $('localCancelar').style.display = 'none';
+  renderLocais();
+}
+
+function editarLocal(l) {
+  editandoLocalId = l.id;
+  localNomeInput.value = l.name || '';
+  localAtivoInput.checked = l.status === true;
+  atualizarRotuloAtivo();
+  $('localFormTitle').textContent = 'Editar Local';
+  $('localSalvar').textContent = 'Atualizar';
+  $('localCancelar').style.display = '';
+  localMsg.className = 'message';
+  renderLocais();
+  localNomeInput.focus();
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+}
+
+function renderLocais() {
+  const box = $('locaisList');
+  box.innerHTML = '';
+  if (todosLocais.length === 0) {
+    box.innerHTML = '<div class="empty" style="grid-column:1/-1">Nenhum local cadastrado</div>';
+    return;
+  }
+  for (const l of todosLocais) {
+    const card = document.createElement('div');
+    card.className = 'local-card' + (l.id === editandoLocalId ? ' editing' : '');
+
+    const info = document.createElement('div');
+    info.className = 'local-info';
+    const nome = document.createElement('div');
+    nome.className = 'local-nome';
+    nome.textContent = l.name || `Local ${l.id}`;
+    const st = document.createElement('div');
+    st.className = 'local-status ' + (l.status ? 'status-on' : 'status-off');
+    st.textContent = l.status ? 'Ativo' : 'Inativo';
+    info.append(nome, st);
+
+    const ed = document.createElement('button');
+    ed.type = 'button';
+    ed.className = 'btn-edit';
+    ed.textContent = 'Editar';
+    ed.addEventListener('click', () => editarLocal(l));
+    const del = document.createElement('button');
+    del.type = 'button';
+    del.className = 'btn-del';
+    del.textContent = 'Excluir';
+    del.addEventListener('click', () => excluirLocal(l));
+
+    card.append(info, ed, del);
+    box.appendChild(card);
+  }
+}
+
+$('localCancelar').addEventListener('click', () => {
+  localMsg.className = 'message';
+  resetarFormLocal();
+});
+
+$('localForm').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  localMsg.className = 'message';
+  const nome = localNomeInput.value.trim();
+  const ativo = localAtivoInput.checked;
+  if (!nome) return localMessage('Informe o nome do local.', 'error');
+  const duplicado = todosLocais.some((l) => norm(l.name) === norm(nome) && l.id !== editandoLocalId);
+  if (duplicado) return localMessage(`Já existe um local chamado "${nome}".`, 'error');
+
+  const btn = $('localSalvar');
+  btn.disabled = true;
+  try {
+    if (editandoLocalId !== null) {
+      const { error } = await supabase
+        .from(TB_LOCATION)
+        .update({ name: nome, status: ativo })
+        .eq('id', editandoLocalId);
+      if (error) throw error;
+      localMessage(`Local "${nome}" atualizado.`, 'success');
+    } else {
+      const { error } = await supabase
+        .from(TB_LOCATION)
+        .insert([{ id: gerarId(), name: nome, status: ativo }]);
+      if (error) throw error;
+      localMessage(`Local "${nome}" cadastrado.`, 'success');
+    }
+    resetarFormLocal();
+    listaCarregada = false;
+    await carregarLocais();
+  } catch (err) {
+    console.error(err);
+    localMessage('Erro ao salvar local: ' + err.message, 'error');
+  } finally {
+    btn.disabled = false;
+  }
+});
+
+async function excluirLocal(l) {
+  localMsg.className = 'message';
+  try {
+    const { count, error: cErr } = await supabase
+      .from(TB_PRODUCTS)
+      .select('id', { count: 'exact', head: true })
+      .eq('id_location', l.id);
+    if (cErr) throw cErr;
+    if (count > 0) {
+      return localMessage(
+        `"${l.name}" possui ${count} produto(s) vinculado(s) e não pode ser excluído. Inative o local ou remova os produtos antes.`,
+        'error'
+      );
+    }
+    if (!confirm('Deseja excluir este local?')) return;
+    const { error } = await supabase.from(TB_LOCATION).delete().eq('id', l.id);
+    if (error) throw error;
+    if (editandoLocalId === l.id) resetarFormLocal();
+    localMessage(`Local "${l.name}" excluído.`, 'success');
+    listaCarregada = false;
+    await carregarLocais();
+  } catch (err) {
+    console.error(err);
+    localMessage('Erro ao excluir local: ' + err.message, 'error');
   }
 }
 

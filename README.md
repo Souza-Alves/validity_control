@@ -206,6 +206,14 @@ A página tem duas abas:
 - Filtros por **local**, **produto** (pesquisa) e **período de validade**; ordenação ao
   clicar no cabeçalho; total de quantidade no rodapé.
 
+**Locais** (manutenção, igual à tela Locais do app)
+- Formulário **Novo Local / Editar Local** com nome e chave **Ativo/Inativo**.
+- Lista com **todos** os locais (ativos e inativos), com botões **Editar** e **Excluir**.
+- Renomear um local reflete automaticamente nos produtos (o nome vem do vínculo).
+- Bloqueia **nomes duplicados** (ignora acentos/maiúsculas/espaços nas pontas).
+- **Excluir** é bloqueado quando o local tem produtos vinculados (mostra quantos); nesse
+  caso inative o local ou remova os produtos antes.
+
 **Catálogo de produtos (uma vez)**: rode `web/cadastro/sql/catalogo.sql` no
 *SQL Editor* do Supabase. Ele cria `tb_catalog` e `tb_catalog_dev` (com RLS para a
 chave anon) e já popula com os nomes existentes. Enquanto o script não for rodado, o

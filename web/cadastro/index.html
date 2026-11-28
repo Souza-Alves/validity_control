@@ -146,6 +146,42 @@
     tbody tr:nth-child(even) { background: #FAFBF8; }
     tfoot td { padding: 10px 12px; font-weight: 700; background: var(--bg); border-top: 2px solid var(--border); }
     .empty { text-align: center; color: var(--muted); padding: 32px 0; }
+
+    .section-title { margin: 0 0 16px; font-size: 18px; color: var(--text); }
+    .switch-row { display: flex; align-items: center; gap: 12px; height: 46px; cursor: pointer; margin: 0; font-size: 15px; }
+    input.switch {
+      -webkit-appearance: none; appearance: none;
+      width: 46px; height: 26px; padding: 0; border: none; border-radius: 13px;
+      background: #C9CCC9; position: relative; cursor: pointer; flex: none; transition: background .15s;
+    }
+    input.switch::after {
+      content: ''; position: absolute; top: 3px; left: 3px; width: 20px; height: 20px;
+      border-radius: 50%; background: #fff; transition: left .15s; box-shadow: 0 1px 3px rgba(0,0,0,.3);
+    }
+    input.switch:checked { background: var(--primary); }
+    input.switch:checked::after { left: 23px; }
+    .status-on { color: var(--primary-dark); font-weight: 600; }
+    .status-off { color: var(--danger); font-weight: 600; }
+    .btn-row { display: flex; gap: 12px; }
+    .btn-row button { flex: 1; height: 46px; margin-top: 0; }
+    button.neutral { background: #8A8F8A; color: #fff; border: none; font-weight: 700; cursor: pointer; }
+    button.neutral:hover { background: #6F746F; }
+    #localForm { display: grid; grid-template-columns: 1fr 220px; gap: 20px 24px; align-items: start; }
+    #localForm .field { margin-bottom: 0; }
+    #localForm .btn-row { grid-column: 1 / -1; }
+    .locais-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); gap: 12px; margin-top: 28px; }
+    .local-card {
+      display: flex; align-items: center; gap: 12px; padding: 12px 16px;
+      border: 1px solid var(--border); border-radius: 10px; background: #fff;
+    }
+    .local-card.editing { border-color: var(--primary); box-shadow: 0 0 0 2px rgba(123,173,72,.25); }
+    .local-info { flex: 1; min-width: 0; }
+    .local-nome { font-size: 16px; font-weight: 600; overflow-wrap: anywhere; }
+    .local-status { font-size: 13px; margin-top: 2px; }
+    .local-card button { width: auto; padding: 6px 12px; font-size: 12px; font-weight: 700; color: #fff; border: none; cursor: pointer; }
+    .local-card .btn-edit { background: #FB8C00; }
+    .local-card .btn-del { background: #E53935; }
+    @media (max-width: 700px) { #localForm { grid-template-columns: 1fr; } }
   </style>
 </head>
 <body>
@@ -156,6 +192,7 @@
     <div class="tabs">
       <button type="button" class="tab active" data-tab="cadastro">Cadastro</button>
       <button type="button" class="tab" data-tab="lista">Lista de produtos</button>
+      <button type="button" class="tab" data-tab="locais">Locais</button>
     </div>
 
     <section id="panel-cadastro" class="panel active">
@@ -233,6 +270,32 @@
           </tfoot>
         </table>
       </div>
+    </section>
+
+    <section id="panel-locais" class="panel">
+      <div class="form-box">
+        <h2 id="localFormTitle" class="section-title">Novo Local</h2>
+        <form id="localForm" autocomplete="off">
+          <div class="field">
+            <label for="localNome">Local</label>
+            <input type="text" id="localNome" placeholder="Nome do local" required />
+          </div>
+          <div class="field">
+            <label>Status</label>
+            <label class="switch-row" for="localAtivo">
+              <input type="checkbox" id="localAtivo" class="switch" checked />
+              <span id="localAtivoLabel" class="status-on">Ativo</span>
+            </label>
+          </div>
+          <div class="btn-row">
+            <button type="submit" id="localSalvar" class="primary">Salvar</button>
+            <button type="button" id="localCancelar" class="neutral" style="display:none">Cancelar</button>
+          </div>
+        </form>
+        <div id="localMessage" class="message"></div>
+      </div>
+
+      <div id="locaisList" class="locais-grid"></div>
     </section>
   </div>
 
