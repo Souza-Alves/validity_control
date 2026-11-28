@@ -126,7 +126,10 @@
     }
     .suggestions li { padding: 10px 12px; cursor: pointer; font-size: 14px; }
     .suggestions li.active, .suggestions li:hover { background: #EAF6E0; }
-    .suggestions li mark { background: none; color: var(--primary-dark); font-weight: 700; }
+    .suggestions li mark { background: none; color: inherit; font-weight: 700; }
+    .suggestions li.ativo { color: var(--primary-dark); }
+    .suggestions li.inativo { color: var(--danger); }
+    .suggestions li small { font-size: 11px; font-weight: 600; opacity: .85; }
 
     .filters { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; margin-bottom: 16px; }
     .filters .field { margin-bottom: 0; }

@@ -409,10 +409,10 @@ function destacar(nome, termo) {
   return frag;
 }
 
-// Itens sugeridos: ATIVOS do catalogo (com id). Sem catalogo, cai para nomes soltos (sem id).
+// Itens sugeridos: TODOS do catalogo (ativos e inativos, com id). Sem catalogo, cai para nomes soltos (sem id).
 function itensSugestao() {
-  if (catalogoOk) return catTodos.filter((c) => c.status);
-  return catalogo.map((name) => ({ id: null, name }));
+  if (catalogoOk) return catTodos;
+  return catalogo.map((name) => ({ id: null, name, status: true }));
 }
 
 // Autocomplete (Cadastro e modal de edicao). Ao escolher, devolve o ITEM (id + nome) para quem chamou.
@@ -439,7 +439,13 @@ function criarAutocomplete(input, ul, aoEscolher) {
     ul.innerHTML = '';
     itens.forEach((it, i) => {
       const li = document.createElement('li');
+      li.className = it.status === false ? 'inativo' : 'ativo';
       li.appendChild(destacar(it.name, termo));
+      if (it.status === false) {
+        const tag = document.createElement('small');
+        tag.textContent = ' (inativo)';
+        li.appendChild(tag);
+      }
       li.addEventListener('mousedown', (e) => {
         e.preventDefault();
         escolher(i);
@@ -494,10 +500,6 @@ function criarAutocomplete(input, ul, aoEscolher) {
 }
 
 criarAutocomplete(produtoInput, sugestoesEl, () => $('quantidade').focus());
-
-async function registrarNoCatalogo(nome) {
-  await registrarVariosNoCatalogo([nome]);
-}
 
 // Registra nomes no catalogo (ignora os que ja existem, ativos ou inativos).
 // A coluna status nao e enviada: o padrao do banco e ativo.
@@ -557,8 +559,8 @@ $('productForm').addEventListener('submit', async (e) => {
     ]);
     if (error) throw error;
 
-    await registrarNoCatalogo(nome);
-    showMessage(`Produto "${nome}" cadastrado com sucesso em ${localNome}.`, 'success');
+    const cat = await garantirNoCatalogo(nome);
+    showMessage(`Produto "${nome}" cadastrado com sucesso em ${localNome}.` + textoCatalogo(cat), 'success');
     const manterLocal = localSelect.value;
     $('productForm').reset();
     localSelect.value = manterLocal;
@@ -985,7 +987,7 @@ function abrirEdicao(p) {
   edValidade.value = dataParaTela(p.validade);
   edQtd.value = String(p.qtd);
   $('edHint').textContent = catalogoOk
-    ? 'Digite para pesquisar. Escolher uma sugestão usa a grafia do catálogo; digitar outra grafia do mesmo nome troca o catálogo (com confirmação); nome novo é adicionado.'
+    ? 'Verde = ativo, vermelho = inativo (é reativado ao salvar). Escolher uma sugestão usa a grafia do catálogo; digitar outra grafia do mesmo nome troca o catálogo (com confirmação); nome novo é adicionado.'
     : 'Catálogo indisponível: o nome pode ser digitado livremente.';
   modalEl.style.display = 'flex';
   edNome.focus();
@@ -996,6 +998,7 @@ function fecharEdicao() {
   edAuto.fechar();
   modalEl.style.display = 'none';
   editando = null;
+  edItem = null;
 }
 
 $('edCancelar').addEventListener('click', fecharEdicao);
@@ -1022,49 +1025,65 @@ function acharAlvoCatalogo(nome) {
   );
 }
 
-// Item inativo do catalogo nao pode ser usado (a menos que seja o nome que o produto ja tem).
-function erroNomeInativo(digitado, atual) {
-  if (chaveNome(digitado) === chaveNome(atual)) return null;
-  const achado = acharAlvoCatalogo(digitado);
-  return achado && !achado.status
-    ? `"${achado.name}" está inativo no catálogo. Ative-o na aba Catálogo para usar.`
-    : null;
-}
-
 // Troca a grafia de um item do catalogo e de todos os produtos que usam o nome antigo.
 // Nunca lanca erro (o produto editado ja foi salvo antes).
 async function corrigirNomeNoCatalogo(item, novo) {
   const antigo = item.name;
+  const eraInativo = !item.status;
   try {
     const renomeados = await renomearProdutos(antigo, novo);
-    await atualizarItemCatalogo(item.id, { name: novo });
+    await atualizarItemCatalogo(item.id, { name: novo, ...(catalogoTemStatus ? { status: true } : {}) });
     item.name = novo;
+    item.status = true;
     for (const x of produtos) if (chaveNome(x.produto) === chaveNome(antigo)) x.produto = novo;
     catUsoCarregado = false;
     atualizarCatalogoAtivos();
     renderCatalogo();
-    return { antigo, renomeados };
+    return { antigo, renomeados, reativado: eraInativo && catalogoTemStatus };
   } catch (err) {
     console.warn('Nao foi possivel corrigir o catalogo:', err.message);
     return { erro: err.message };
   }
 }
 
-// Garante que o nome exista no catalogo (cria como ativo se faltar). Nunca lanca erro.
-async function garantirNoCatalogo(nome) {
-  if (!catalogoOk) return { criado: false };
-  if (acharAlvoCatalogo(nome)) return { criado: false };
+// Garante que o nome exista e esteja ATIVO no catalogo: cria se faltar e, com {reativar:true},
+// reativa um item inativo. Nunca lanca erro (o produto ja foi salvo antes).
+async function garantirNoCatalogo(nome, { reativar = true } = {}) {
+  if (!catalogoOk) return { criado: false, reativado: false };
+  const alvo = acharAlvoCatalogo(nome);
+  if (alvo) {
+    if (alvo.status || !reativar || !catalogoTemStatus) return { criado: false, reativado: false };
+    try {
+      await atualizarItemCatalogo(alvo.id, { status: true });
+      alvo.status = true;
+      atualizarCatalogoAtivos();
+      renderCatalogo();
+      return { criado: false, reativado: true };
+    } catch (err) {
+      console.warn('Nao foi possivel reativar no catalogo:', err.message);
+      return { criado: false, reativado: false, erro: err.message };
+    }
+  }
   try {
     const novo = { id: gerarId(), name: nome };
     await gravarEmLotes(TB_CATALOG, [novo], 'insert');
     catTodos.push({ ...novo, status: true });
     atualizarCatalogoAtivos();
     renderCatalogo();
-    return { criado: true };
+    return { criado: true, reativado: false };
   } catch (err) {
     console.warn('Nao foi possivel adicionar ao catalogo:', err.message);
-    return { criado: false, erro: err.message };
+    return { criado: false, reativado: false, erro: err.message };
   }
+}
+
+// Texto da mensagem de sucesso conforme o que aconteceu no catalogo.
+function textoCatalogo(r) {
+  return (
+    (r.criado ? ' Adicionado ao catálogo.' : '') +
+    (r.reativado ? ' Item reativado no catálogo.' : '') +
+    (r.erro ? ` Aviso: não foi possível atualizar o catálogo (${r.erro}).` : '')
+  );
 }
 
 $('editForm').addEventListener('submit', async (e) => {
@@ -1080,16 +1099,15 @@ $('editForm').addEventListener('submit', async (e) => {
   if (!validade) return edMessage('Data de validade é obrigatória.');
   if (!validarData(validade)) return edMessage('Data de validade inválida. Use DD/MM/AAAA.');
   if (edQtd.value.trim() === '' || !Number.isInteger(qtd) || qtd < 0) return edMessage('Quantidade inválida.');
-  const inativo = erroNomeInativo(digitado, p.produto);
-  if (inativo) return edMessage(inativo);
 
   // Qual item do catalogo o texto representa? (o escolhido na busca, por id, ou o equivalente)
   const alvo = acharAlvoCatalogo(digitado);
   const inalterado = digitado === p.produto;
   let nomeFinal = digitado;
   let corrigir = null; // item do catalogo cuja grafia sera sobrescrita
+  const escolhido = !!(alvo && edItem && edItem.id === alvo.id);
   if (alvo) {
-    if (alvo.name === digitado || (edItem && edItem.id === alvo.id)) nomeFinal = alvo.name;
+    if (alvo.name === digitado || escolhido) nomeFinal = alvo.name;
     else if (!inalterado) corrigir = alvo;
   }
   if (
@@ -1128,12 +1146,11 @@ $('editForm').addEventListener('submit', async (e) => {
         ? ` Aviso: não foi possível corrigir o catálogo (${c.erro}).`
         : ` Catálogo corrigido: "${c.antigo}" → "${nomeFinal}"` +
           (c.renomeados ? ` (${c.renomeados} outro(s) produto(s) renomeado(s))` : '') +
-          '.';
+          '.' +
+          (c.reativado ? ' Item reativado no catálogo.' : '');
     } else {
-      const cat = await garantirNoCatalogo(nomeFinal);
-      extra =
-        (cat.criado ? ' Adicionado ao catálogo.' : '') +
-        (cat.erro ? ` Aviso: não foi possível adicionar ao catálogo (${cat.erro}).` : '');
+      // Reativa um item inativo quando o usuario o escolheu ou alterou o nome (nao ao editar so qtd/validade).
+      extra = textoCatalogo(await garantirNoCatalogo(nomeFinal, { reativar: !inalterado || escolhido }));
     }
     fecharEdicao();
     renderLista();

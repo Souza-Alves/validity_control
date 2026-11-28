@@ -195,7 +195,9 @@ A página tem duas abas:
 **Cadastro**
 - Combo de **locais ativos** carregados do Supabase.
 - Campo **Produto** pesquisável com **autocomplete** (filtra enquanto digita, ignora
-  acentos/maiúsculas, navegação por setas + Enter).
+  acentos/maiúsculas, navegação por setas + Enter). Lista **todos** os itens do catálogo:
+  **verde = ativo**, **vermelho = inativo**; cadastrar um produto com nome de item inativo
+  **reativa** o item.
 - Campos **Quantidade** e **Validade** (máscara `DD/MM/AAAA`).
 - Inserção direta na tabela `tb_products`; o nome do produto é registrado
   automaticamente no catálogo (`tb_catalog`) se ainda não existir.
@@ -207,15 +209,16 @@ A página tem duas abas:
   clicar no cabeçalho; total de quantidade no rodapé (considera todos os itens filtrados).
 - **Editar ao clicar na linha** (modal, como no app): altera **Produto**, **Validade**
   (máscara `DD/MM/AAAA`) e **Quantidade**. O campo Produto é uma busca no **catálogo**: ao
-  digitar aparecem as sugestões (só itens ativos) e, ao **escolher uma sugestão**, o item
-  fica identificado pelo **id** e o produto usa a grafia do catálogo (sem confirmação). Se
-  você **digitar outra grafia do mesmo nome** (outra caixa ou acentuação, ex.: `avelã` →
-  `Avelã`, `Rose` → `Rosê`), a página pede **confirmação** e **sobrescreve** o item do
-  catálogo (pelo id) e todos os produtos com o nome antigo, sem criar duplicata. Nome novo é
-  **adicionado ao catálogo** (ativo). Editar só a quantidade/validade não mexe no catálogo.
-  Se houver mais de um item equivalente, nada é sobrescrito. Itens **inativos** do catálogo não
-  podem ser usados (exceto se já for o nome atual do produto). Valida data do calendário e
-  quantidade inteira ≥ 0. `Esc` ou **Cancelar** fecham sem gravar.
+  digitar aparecem **todos** os itens, em **verde (ativo)** e **vermelho (inativo)**. Ao
+  **escolher uma sugestão**, o item fica identificado pelo **id** e o produto usa a grafia do
+  catálogo (sem confirmação). Se você **digitar outra grafia do mesmo nome** (outra caixa ou
+  acentuação, ex.: `avelã` → `Avelã`, `Rose` → `Rosê`), a página pede **confirmação** e
+  **sobrescreve** o item do catálogo (pelo id) e todos os produtos com o nome antigo, sem criar
+  duplicata. Nome novo é **adicionado ao catálogo** (ativo). Se o item usado estiver
+  **inativo**, ele é **reativado ao salvar** (editar só quantidade/validade, sem mexer no nome,
+  não reativa nem altera o catálogo). Se houver mais de um item equivalente, nada é
+  sobrescrito. Valida data do calendário e quantidade inteira ≥ 0. `Esc` ou **Cancelar**
+  fecham sem gravar.
 - **Paginação** no rodapé: **20, 40, 60, 80, 100 ou Todos** itens por página (padrão 20),
   com Primeira/Anterior/Próxima/Última e indicador "1–20 de N". Filtrar, buscar ou
   ordenar volta para a página 1. A mesma paginação vale para a tabela do **Catálogo**.
