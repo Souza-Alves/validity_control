@@ -454,9 +454,17 @@ function criarAutocomplete(input, ul, aoEscolher) {
     if (aoEscolher) aoEscolher(itens[i]);
   }
 
-  input.addEventListener('input', render);
-  input.addEventListener('focus', render);
-  input.addEventListener('blur', () => setTimeout(fechar, 120));
+  let timerFechar = null;
+  const reabrir = () => {
+    clearTimeout(timerFechar);
+    render();
+  };
+  input.addEventListener('input', reabrir);
+  input.addEventListener('focus', reabrir);
+  input.addEventListener('blur', () => {
+    clearTimeout(timerFechar);
+    timerFechar = setTimeout(fechar, 120);
+  });
   input.addEventListener('keydown', (e) => {
     if (!itens.length || ul.style.display === 'none') return;
     if (e.key === 'ArrowDown') {
@@ -961,7 +969,7 @@ function abrirEdicao(p) {
   edValidade.value = dataParaTela(p.validade);
   edQtd.value = String(p.qtd);
   $('edHint').textContent = catalogoOk
-    ? 'Escolha um produto do catálogo (digite para pesquisar).'
+    ? 'Digite para pesquisar no catálogo. Se o nome não existir, ele será adicionado ao catálogo.'
     : 'Catálogo indisponível: o nome pode ser digitado livremente.';
   modalEl.style.display = 'flex';
   edNome.focus();
@@ -982,18 +990,30 @@ document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape' && modalEl.style.display !== 'none') fecharEdicao();
 });
 
-// Nome final: o atual (se nao mudou) ou um item ATIVO do catalogo.
-function resolverNomeEdicao(digitado, atual) {
-  if (norm(digitado) === norm(atual)) return { nome: atual };
-  if (!catalogoOk) return { nome: digitado };
+// Item inativo do catalogo nao pode ser usado (a menos que seja o nome que o produto ja tem).
+function erroNomeInativo(digitado, atual) {
+  if (!catalogoOk || norm(digitado) === norm(atual)) return null;
   const achado = catTodos.find((c) => norm(c.name) === norm(digitado));
-  if (!achado) {
-    return { erro: 'Escolha um produto existente no catálogo (ou cadastre-o na aba Catálogo).' };
+  return achado && !achado.status
+    ? `"${achado.name}" está inativo no catálogo. Ative-o na aba Catálogo para usar.`
+    : null;
+}
+
+// Garante que o nome exista no catalogo (cria como ativo se faltar). Nunca lanca erro.
+async function garantirNoCatalogo(nome) {
+  if (!catalogoOk) return { criado: false };
+  if (catTodos.some((c) => norm(c.name) === norm(nome))) return { criado: false };
+  try {
+    const novo = { id: gerarId(), name: nome };
+    await gravarEmLotes(TB_CATALOG, [novo], 'insert');
+    catTodos.push({ ...novo, status: true });
+    atualizarCatalogoAtivos();
+    renderCatalogo();
+    return { criado: true };
+  } catch (err) {
+    console.warn('Nao foi possivel adicionar ao catalogo:', err.message);
+    return { criado: false, erro: err.message };
   }
-  if (!achado.status) {
-    return { erro: `"${achado.name}" está inativo no catálogo. Ative-o na aba Catálogo para usar.` };
-  }
-  return { nome: achado.name };
 }
 
 $('editForm').addEventListener('submit', async (e) => {
@@ -1009,28 +1029,36 @@ $('editForm').addEventListener('submit', async (e) => {
   if (!validade) return edMessage('Data de validade é obrigatória.');
   if (!validarData(validade)) return edMessage('Data de validade inválida. Use DD/MM/AAAA.');
   if (edQtd.value.trim() === '' || !Number.isInteger(qtd) || qtd < 0) return edMessage('Quantidade inválida.');
-  const r = resolverNomeEdicao(digitado, p.produto);
-  if (r.erro) return edMessage(r.erro);
+  const inativo = erroNomeInativo(digitado, p.produto);
+  if (inativo) return edMessage(inativo);
 
   const btn = $('edSalvar');
   btn.disabled = true;
   try {
+    // O produto passa a ter exatamente o nome digitado.
     const { data, error } = await supabase
       .from(TB_PRODUCTS)
-      .update({ name: r.nome, amount: qtd, exp_date: dataParaSupabase(validade) })
+      .update({ name: digitado, amount: qtd, exp_date: dataParaSupabase(validade) })
       .eq('id', p.id)
       .select('id');
     if (error) throw error;
     if (!data || data.length !== 1) {
       throw new Error('o Supabase não aplicou a alteração (verifique as permissões da tabela)');
     }
-    if (r.nome !== p.produto) catUsoCarregado = false;
-    p.produto = r.nome;
+    if (digitado !== p.produto) catUsoCarregado = false;
+    p.produto = digitado;
     p.qtd = qtd;
     p.validade = dataParaSupabase(validade);
+
+    // Depois de salvar o produto, garante o nome no catalogo (falha aqui nao desfaz o produto).
+    const cat = await garantirNoCatalogo(digitado);
     fecharEdicao();
     renderLista();
-    listMessage(`"${r.nome}" atualizado.`);
+    listMessage(
+      `"${digitado}" atualizado.` +
+        (cat.criado ? ' Adicionado ao catálogo.' : '') +
+        (cat.erro ? ` Aviso: não foi possível adicionar ao catálogo (${cat.erro}).` : '')
+    );
   } catch (err) {
     console.error(err);
     edMessage('Erro ao salvar: ' + err.message);
