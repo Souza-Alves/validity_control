@@ -214,6 +214,18 @@ A página tem duas abas:
 - **Excluir** é bloqueado quando o local tem produtos vinculados (mostra quantos); nesse
   caso inative o local ou remova os produtos antes.
 
+**Importar** (mesmas regras da importação do app)
+- Aceita `.xlsx` e `.xls` com as colunas `predio`, `quantidade`, `produto`, `vencimento`.
+- Remove espaços nas pontas de todos os textos e converte a data (serial do Excel,
+  `D/M/AA`, `DD/MM/AAAA` ou `AAAA-MM-DD`) para `DD/MM/AAAA`.
+- **Pré-visualização** antes de confirmar; nada é apagado.
+- Locais que não existem são criados (ativos); itens com mesmo **local + produto +
+  validade** têm a **quantidade somada** em vez de duplicar.
+- Se alguma linha tiver vencimento inválido (ex.: `31/02/2026`), a importação é
+  barrada antes de gravar, indicando as linhas.
+- Os nomes de produto novos entram no catálogo do autocomplete.
+- Leitura do Excel via biblioteca SheetJS (carregada por CDN; requer internet).
+
 **Catálogo de produtos (uma vez)**: rode `web/cadastro/sql/catalogo.sql` no
 *SQL Editor* do Supabase. Ele cria `tb_catalog` e `tb_catalog_dev` (com RLS para a
 chave anon) e já popula com os nomes existentes. Enquanto o script não for rodado, o

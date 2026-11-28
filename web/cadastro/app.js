@@ -39,8 +39,13 @@ function clearMessage() {
 const norm = (s) =>
   (s || '').toString().normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
 
+// IDs numericos monotonicos (timestamp * 1000), compativeis com int8 e com o app.
+let ultimoId = 0;
 function gerarId() {
-  return Date.now() * 1000 + Math.floor(Math.random() * 1000);
+  let id = Date.now() * 1000 + Math.floor(Math.random() * 1000);
+  if (id <= ultimoId) id = ultimoId + 1;
+  ultimoId = id;
+  return id;
 }
 
 // Busca todas as linhas (o Supabase limita 1000 por requisicao).
@@ -390,6 +395,29 @@ async function registrarNoCatalogo(nome) {
   catalogHint.textContent = `${catalogo.length} produto(s) no catálogo.`;
 }
 
+// Registra varios nomes de uma vez (ignora os que ja existem no catalogo).
+async function registrarVariosNoCatalogo(nomes) {
+  if (!catalogoOk) return;
+  const conhecidos = new Set(catalogo.map(norm));
+  const novos = [];
+  for (const n of nomes) {
+    const k = norm(n);
+    if (k && !conhecidos.has(k)) {
+      conhecidos.add(k);
+      novos.push(n);
+    }
+  }
+  if (!novos.length) return;
+  try {
+    await gravarEmLotes(TB_CATALOG, novos.map((name) => ({ id: gerarId(), name })), 'insert');
+    catalogo.push(...novos);
+    catalogo.sort((a, b) => a.localeCompare(b, 'pt-BR'));
+    catalogHint.textContent = `${catalogo.length} produto(s) no catálogo.`;
+  } catch (err) {
+    console.warn('Nao foi possivel registrar no catalogo:', err.message);
+  }
+}
+
 // ===================== Cadastro =====================
 $('productForm').addEventListener('submit', async (e) => {
   e.preventDefault();
@@ -544,6 +572,139 @@ document.querySelectorAll('thead th').forEach((th) =>
 $('fLimpar').addEventListener('click', () => {
   ['fLocal', 'fBusca', 'fDe', 'fAte'].forEach((id) => ($(id).value = ''));
   renderLista();
+});
+
+// ===================== Importacao de planilha =====================
+let impRows = [];
+let impImportado = false;
+const impMsg = $('impMessage');
+
+function impMessage(text, type) {
+  impMsg.textContent = text;
+  impMsg.className = text ? 'message ' + (type === 'success' ? 'success' : 'error') : 'message';
+}
+
+function renderPreviewImportacao() {
+  $('impPreview').style.display = impRows.length ? 'block' : 'none';
+  $('impTitulo').textContent = `Pré-visualização (${impRows.length} itens)`;
+  $('impConfirmar').style.display = impImportado ? 'none' : '';
+  $('impNova').style.display = impImportado ? '' : 'none';
+  const body = $('impBody');
+  body.innerHTML = '';
+  impRows.forEach((r, i) => {
+    const tr = document.createElement('tr');
+    [String(i + 1), r.predio, String(r.quantidade), r.produto, r.vencimento].forEach((txt, c) => {
+      const td = document.createElement('td');
+      td.textContent = txt;
+      if (c === 2) td.className = 'num';
+      tr.appendChild(td);
+    });
+    body.appendChild(tr);
+  });
+}
+
+function resetarImportacao() {
+  impRows = [];
+  impImportado = false;
+  $('impArquivo').value = '';
+  impMessage('', '');
+  renderPreviewImportacao();
+}
+
+$('impEscolher').addEventListener('click', () => $('impArquivo').click());
+$('impNova').addEventListener('click', resetarImportacao);
+
+$('impArquivo').addEventListener('change', async (e) => {
+  const file = e.target.files[0];
+  if (!file) return;
+  impMessage('', '');
+  impImportado = false;
+  try {
+    if (!window.XLSX) throw new Error('biblioteca de leitura de Excel nao carregou (verifique a internet)');
+    const buf = await file.arrayBuffer();
+    const { erro, rows } = ImportCore.parsePlanilha(window.XLSX, buf);
+    if (erro) {
+      impRows = [];
+      renderPreviewImportacao();
+      return impMessage(erro, 'error');
+    }
+    impRows = rows;
+    renderPreviewImportacao();
+    if (!rows.length) impMessage('Nenhuma linha válida encontrada na planilha.', 'error');
+  } catch (err) {
+    console.error(err);
+    impRows = [];
+    renderPreviewImportacao();
+    impMessage('Erro ao ler o arquivo: ' + err.message, 'error');
+  }
+});
+
+async function gravarEmLotes(tabela, linhas, modo) {
+  const tam = 500;
+  for (let i = 0; i < linhas.length; i += tam) {
+    const parte = linhas.slice(i, i + tam);
+    const q = modo === 'upsert' ? supabase.from(tabela).upsert(parte) : supabase.from(tabela).insert(parte);
+    const { error } = await q;
+    if (error) throw error;
+  }
+}
+
+$('impConfirmar').addEventListener('click', async () => {
+  if (!impRows.length) return impMessage('Nenhum dado para importar.', 'error');
+
+  const invalidas = ImportCore.validarDatas(impRows);
+  if (invalidas.length) {
+    const ex = invalidas.slice(0, 5).map((r) => `linha ${r.linha}: "${r.vencimento}"`).join('; ');
+    return impMessage(
+      `${invalidas.length} linha(s) com vencimento inválido, nada foi importado. Corrija a planilha e tente de novo (${ex}${invalidas.length > 5 ? '; ...' : ''}).`,
+      'error'
+    );
+  }
+
+  const btn = $('impConfirmar');
+  btn.disabled = true;
+  btn.textContent = 'Importando...';
+  impMessage('', '');
+  let etapa = 'lendo dados existentes';
+  try {
+    const { data: locs, error: lErr } = await supabase.from(TB_LOCATION).select('*');
+    if (lErr) throw lErr;
+    const existentes = await fetchAll(() =>
+      supabase.from(TB_PRODUCTS).select('id,name,amount,exp_date,situation,status,id_location').order('id')
+    );
+
+    const plano = ImportCore.planejar(impRows, locs || [], existentes, gerarId);
+
+    etapa = 'criando locais';
+    if (plano.novosLocais.length) await gravarEmLotes(TB_LOCATION, plano.novosLocais, 'insert');
+    etapa = 'inserindo produtos novos';
+    if (plano.novosProdutos.length) await gravarEmLotes(TB_PRODUCTS, plano.novosProdutos, 'insert');
+    etapa = 'somando quantidades de produtos existentes';
+    if (plano.atualizados.length) await gravarEmLotes(TB_PRODUCTS, plano.atualizados, 'upsert');
+
+    await registrarVariosNoCatalogo(plano.novosProdutos.map((p) => p.name));
+
+    impImportado = true;
+    renderPreviewImportacao();
+    impMessage(
+      `${impRows.length} produto(s) importado(s) com sucesso! ` +
+        `(${plano.novosProdutos.length} novo(s), ${plano.somados} somado(s) a existentes, ` +
+        `${plano.novosLocais.length} local(is) criado(s))`,
+      'success'
+    );
+    listaCarregada = false;
+    await carregarLocais();
+  } catch (err) {
+    console.error(err);
+    impMessage(
+      `Erro ao importar (${etapa}): ${err.message}. A importação pode ter sido gravada parcialmente; ` +
+        'confira a Lista de produtos antes de importar de novo para não somar em duplicidade.',
+      'error'
+    );
+  } finally {
+    btn.disabled = false;
+    btn.textContent = 'Confirmar Importação';
+  }
 });
 
 // ===================== Inicializacao =====================

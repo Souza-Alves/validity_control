@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Controle de Validades - Web</title>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.47.0/dist/umd/supabase.min.js"></script>
+  <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
   <style>
     :root {
       --primary: #7BAD48;
@@ -182,6 +183,10 @@
     .local-card .btn-edit { background: #FB8C00; }
     .local-card .btn-del { background: #E53935; }
     @media (max-width: 700px) { #localForm { grid-template-columns: 1fr; } }
+    .imp-bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 12px; }
+    .imp-actions { display: flex; gap: 8px; }
+    .imp-actions button { width: auto; margin-top: 0; padding: 10px 18px; font-size: 14px; }
+    #impBody td:first-child { color: var(--muted); font-size: 12px; }
   </style>
 </head>
 <body>
@@ -193,6 +198,7 @@
       <button type="button" class="tab active" data-tab="cadastro">Cadastro</button>
       <button type="button" class="tab" data-tab="lista">Lista de produtos</button>
       <button type="button" class="tab" data-tab="locais">Locais</button>
+      <button type="button" class="tab" data-tab="importar">Importar</button>
     </div>
 
     <section id="panel-cadastro" class="panel active">
@@ -297,8 +303,46 @@
 
       <div id="locaisList" class="locais-grid"></div>
     </section>
+
+    <section id="panel-importar" class="panel">
+      <div class="form-box">
+        <h2 class="section-title">Importar Planilha Excel</h2>
+        <p class="hint" style="font-size:13px;margin:-8px 0 16px">
+          O arquivo deve conter as colunas: <b>predio</b>, <b>quantidade</b>, <b>produto</b> e <b>vencimento</b>.
+          Os dados existentes são mantidos; itens iguais (local + produto + validade) têm a quantidade somada.
+        </p>
+        <input type="file" id="impArquivo" accept=".xlsx,.xls" style="display:none" />
+        <button type="button" id="impEscolher" class="primary" style="height:46px;margin-top:0">Selecionar Arquivo</button>
+        <div id="impMessage" class="message"></div>
+      </div>
+
+      <div id="impPreview" style="display:none;margin-top:24px">
+        <div class="imp-bar">
+          <h3 id="impTitulo" class="section-title" style="margin:0"></h3>
+          <div class="imp-actions">
+            <button type="button" id="impConfirmar" class="primary">Confirmar Importação</button>
+            <button type="button" id="impNova" class="neutral" style="display:none">Nova Importação</button>
+          </div>
+        </div>
+        <div class="table-wrap" style="max-height:60vh;overflow:auto">
+          <table>
+            <thead>
+              <tr>
+                <th style="cursor:default;width:50px">#</th>
+                <th style="cursor:default">Predio</th>
+                <th class="num" style="cursor:default">Qtd</th>
+                <th style="cursor:default">Produto</th>
+                <th style="cursor:default">Vencimento</th>
+              </tr>
+            </thead>
+            <tbody id="impBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
   </div>
 
+  <script src="import-core.js"></script>
   <script src="app.js"></script>
 </body>
 </html>
