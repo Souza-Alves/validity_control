@@ -190,6 +190,18 @@
     .local-card .btn-edit { background: #FB8C00; }
     .local-card .btn-del { background: #E53935; }
     @media (max-width: 700px) { #localForm, #catForm { grid-template-columns: 1fr; } }
+    .pager { display: flex; align-items: center; justify-content: space-between; gap: 12px 24px; flex-wrap: wrap; margin-top: 12px; font-size: 14px; color: var(--muted); }
+    .pager label { display: flex; align-items: center; gap: 8px; margin: 0; font-weight: 600; color: var(--text); }
+    .pager select { width: auto; height: 36px; padding: 4px 32px 4px 10px; font-size: 14px; }
+    .pager-info { font-weight: 600; color: var(--text); }
+    .pager-nav { display: flex; align-items: center; gap: 6px; }
+    .pager-nav button {
+      width: 36px; height: 36px; padding: 0; font-size: 18px; line-height: 1; font-weight: 700;
+      background: #fff; color: var(--primary-dark); border: 1px solid var(--border); cursor: pointer;
+    }
+    .pager-nav button:hover:not(:disabled) { background: #EAF6E0; border-color: var(--primary); }
+    .pager-nav button:disabled { background: #F2F3F1; color: #B5B9B5; cursor: not-allowed; }
+    .pager-page { padding: 0 8px; min-width: 110px; text-align: center; }
     .imp-bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 12px; }
     .imp-actions { display: flex; gap: 8px; }
     .imp-actions button { width: auto; margin-top: 0; padding: 10px 18px; font-size: 14px; }
@@ -284,6 +296,7 @@
           </tfoot>
         </table>
       </div>
+      <div class="pager" id="listPager"></div>
     </section>
 
     <section id="panel-catalogo" class="panel">
@@ -340,6 +353,7 @@
           </tfoot>
         </table>
       </div>
+      <div class="pager" id="catPager"></div>
     </section>
 
     <section id="panel-locais" class="panel">

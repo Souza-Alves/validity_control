@@ -82,6 +82,72 @@ function aplicarMascaraData(input) {
   });
 }
 
+// ===================== Paginacao =====================
+const TAMANHOS_PAGINA = [20, 40, 60, 80, 100, 'todos'];
+
+function novoPaginador(containerId, aoMudar) {
+  return { tam: 20, pag: 0, el: $(containerId), aoMudar };
+}
+
+// Devolve so os itens da pagina atual e redesenha os controles do rodape.
+function paginar(lista, pg) {
+  const total = lista.length;
+  const todos = pg.tam === 'todos';
+  const paginas = todos ? 1 : Math.max(1, Math.ceil(total / pg.tam));
+  pg.pag = Math.min(Math.max(pg.pag, 0), paginas - 1);
+  const ini = todos ? 0 : pg.pag * pg.tam;
+  const fim = todos ? total : Math.min(total, ini + pg.tam);
+  renderPaginador(pg, total, ini, fim, paginas);
+  return lista.slice(ini, fim);
+}
+
+function renderPaginador(pg, total, ini, fim, paginas) {
+  const lbl = document.createElement('label');
+  lbl.className = 'pager-size';
+  lbl.textContent = 'Itens por página: ';
+  const sel = document.createElement('select');
+  for (const t of TAMANHOS_PAGINA) sel.appendChild(new Option(t === 'todos' ? 'Todos' : String(t), String(t)));
+  sel.value = String(pg.tam);
+  sel.addEventListener('change', () => {
+    pg.tam = sel.value === 'todos' ? 'todos' : Number(sel.value);
+    pg.pag = 0;
+    pg.aoMudar();
+  });
+  lbl.appendChild(sel);
+
+  const info = document.createElement('span');
+  info.className = 'pager-info';
+  info.textContent = total ? `${ini + 1}–${fim} de ${total}` : '0 de 0';
+
+  const botao = (txt, titulo, alvo, desabilitado) => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.textContent = txt;
+    b.title = titulo;
+    b.disabled = desabilitado;
+    b.addEventListener('click', () => {
+      pg.pag = alvo;
+      pg.aoMudar();
+    });
+    return b;
+  };
+  const indicador = document.createElement('span');
+  indicador.className = 'pager-page';
+  indicador.textContent = `Página ${pg.pag + 1} de ${paginas}`;
+  const nav = document.createElement('div');
+  nav.className = 'pager-nav';
+  nav.append(
+    botao('«', 'Primeira', 0, pg.pag === 0),
+    botao('‹', 'Anterior', pg.pag - 1, pg.pag === 0),
+    indicador,
+    botao('›', 'Próxima', pg.pag + 1, pg.pag >= paginas - 1),
+    botao('»', 'Última', paginas - 1, pg.pag >= paginas - 1)
+  );
+
+  pg.el.innerHTML = '';
+  pg.el.append(lbl, info, nav);
+}
+
 // ===================== Abas =====================
 document.querySelectorAll('.tab').forEach((btn) => {
   btn.addEventListener('click', () => {
@@ -492,7 +558,7 @@ let catUsoCarregado = false;
 const catNomeInput = $('catNome');
 const catAtivoInput = $('catAtivo');
 const catMsg = $('catMessage');
-const LIMITE_CATALOGO = 500;
+const pgCat = novoPaginador('catPager', () => renderCatalogo());
 
 // Mesma chave usada no SQL de carga do catalogo: minusculas e sem espacos nas pontas.
 const chaveNome = (s) => (s || '').toString().trim().toLowerCase();
@@ -563,7 +629,7 @@ function renderCatalogo() {
       catalogoOk ? 'Nenhum produto encontrado.' : 'Catálogo indisponível.'
     }</td></tr>`;
   }
-  for (const c of lista.slice(0, LIMITE_CATALOGO)) {
+  for (const c of paginar(lista, pgCat)) {
     const tr = document.createElement('tr');
     if (c.id === catEditandoId) tr.className = 'editing';
 
@@ -600,8 +666,7 @@ function renderCatalogo() {
     tr.append(tdNome, tdSt, tdUso, tdAcoes);
     body.appendChild(tr);
   }
-  const extra = lista.length > LIMITE_CATALOGO ? ` (mostrando os ${LIMITE_CATALOGO} primeiros, refine a busca)` : '';
-  $('catCount').textContent = `${lista.length} de ${catTodos.length} produto(s)${extra}`;
+  $('catCount').textContent = `${lista.length} de ${catTodos.length} produto(s)`;
 }
 
 function resetarFormCatalogo() {
@@ -734,8 +799,12 @@ async function alternarStatusCatalogo(c) {
   }
 }
 
-$('catBusca').addEventListener('input', renderCatalogo);
-$('catFiltro').addEventListener('change', renderCatalogo);
+const refiltrarCatalogo = () => {
+  pgCat.pag = 0;
+  renderCatalogo();
+};
+$('catBusca').addEventListener('input', refiltrarCatalogo);
+$('catFiltro').addEventListener('change', refiltrarCatalogo);
 
 // ===================== Lista =====================
 let produtos = [];
@@ -804,7 +873,7 @@ function renderLista() {
   if (lista.length === 0) {
     body.innerHTML = '<tr><td colspan="4" class="empty">Nenhum produto encontrado.</td></tr>';
   }
-  for (const p of lista) {
+  for (const p of paginar(lista, pgLista)) {
     const tr = document.createElement('tr');
     const cols = [p.local, String(p.qtd), p.produto, dataParaTela(p.validade)];
     cols.forEach((txt, i) => {
@@ -818,28 +887,36 @@ function renderLista() {
   $('listCount').textContent = `${lista.length} item(ns)`;
   $('listTotal').textContent = lista.reduce((s, p) => s + p.qtd, 0);
 
-  document.querySelectorAll('thead th').forEach((th) => {
+  document.querySelectorAll('thead th[data-sort]').forEach((th) => {
     const base = th.textContent.replace(/ [▲▼]$/, '');
     th.textContent = base + (th.dataset.sort === sortField ? (sortAsc ? ' ▲' : ' ▼') : '');
   });
 }
 
-document.querySelectorAll('thead th').forEach((th) =>
+const pgLista = novoPaginador('listPager', () => renderLista());
+
+document.querySelectorAll('thead th[data-sort]').forEach((th) =>
   th.addEventListener('click', () => {
     if (sortField === th.dataset.sort) sortAsc = !sortAsc;
     else {
       sortField = th.dataset.sort;
       sortAsc = true;
     }
+    pgLista.pag = 0;
     renderLista();
   })
 );
 ['fLocal', 'fBusca', 'fDe', 'fAte'].forEach((id) => {
-  $(id).addEventListener('input', renderLista);
-  $(id).addEventListener('change', renderLista);
+  const refiltrar = () => {
+    pgLista.pag = 0;
+    renderLista();
+  };
+  $(id).addEventListener('input', refiltrar);
+  $(id).addEventListener('change', refiltrar);
 });
 $('fLimpar').addEventListener('click', () => {
   ['fLocal', 'fBusca', 'fDe', 'fAte'].forEach((id) => ($(id).value = ''));
+  pgLista.pag = 0;
   renderLista();
 });
 

@@ -204,7 +204,10 @@ A página tem duas abas:
 - Mesma regra da tela Produtos do app: só produtos **ativos** (sem `Vendido`/`Vencido`)
   de locais **ativos**.
 - Filtros por **local**, **produto** (pesquisa) e **período de validade**; ordenação ao
-  clicar no cabeçalho; total de quantidade no rodapé.
+  clicar no cabeçalho; total de quantidade no rodapé (considera todos os itens filtrados).
+- **Paginação** no rodapé: **20, 40, 60, 80, 100 ou Todos** itens por página (padrão 20),
+  com Primeira/Anterior/Próxima/Última e indicador "1–20 de N". Filtrar, buscar ou
+  ordenar volta para a página 1. A mesma paginação vale para a tabela do **Catálogo**.
 
 **Locais** (manutenção, igual à tela Locais do app)
 - Formulário **Novo Local / Editar Local** com nome e chave **Ativo/Inativo**.
