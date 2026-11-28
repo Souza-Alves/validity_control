@@ -206,6 +206,15 @@
     .modal .field { margin-bottom: 16px; }
     .modal input { height: 46px; }
     .modal .btn-row { margin-top: 8px; }
+    input.chk { width: 18px; height: 18px; padding: 0; margin: 0; accent-color: var(--primary); cursor: pointer; vertical-align: middle; }
+    .bulk-bar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 0 0 12px; }
+    .bulk-info { font-weight: 600; color: var(--text); margin-right: 8px; font-size: 14px; }
+    .bulk-bar button { width: auto; padding: 8px 14px; font-size: 13px; font-weight: 700; color: #fff; border: none; cursor: pointer; }
+    .bulk-bar .b-off { background: #8A8F8A; }
+    .bulk-bar .b-on { background: var(--primary); }
+    .bulk-bar .b-del { background: #E53935; }
+    .bulk-bar .b-clear { background: #fff; color: var(--primary-dark); border: 1px solid var(--border); }
+    .bulk-bar button:disabled { opacity: .45; cursor: not-allowed; }
     .scroll-table { max-height: 40vh; min-height: 180px; overflow: auto; }
     .scroll-table thead th { position: sticky; top: 0; z-index: 1; }
     .scroll-table tfoot td { position: sticky; bottom: 0; }
@@ -343,7 +352,7 @@
         <div id="catMessage" class="message"></div>
       </div>
 
-      <div class="filters" style="margin-top:28px;grid-template-columns:2fr 1fr">
+      <div class="filters" style="margin-top:28px;grid-template-columns:2fr 1fr 1fr 1.4fr">
         <div class="field">
           <label for="catBusca">Buscar produto</label>
           <input type="search" id="catBusca" placeholder="Digite para pesquisar (ativos e inativos)..." />
@@ -356,20 +365,45 @@
             <option value="inativo">Inativos</option>
           </select>
         </div>
+        <div class="field">
+          <label for="catUsoFiltro">Em uso</label>
+          <select id="catUsoFiltro">
+            <option value="">Todos</option>
+            <option value="uso">Em uso</option>
+            <option value="semuso">Sem uso</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="catOrdem">Ordenar por</label>
+          <select id="catOrdem">
+            <option value="nome-asc">Nome (A → Z)</option>
+            <option value="nome-desc">Nome (Z → A)</option>
+            <option value="uso-asc">Em uso (menor → maior)</option>
+            <option value="uso-desc">Em uso (maior → menor)</option>
+          </select>
+        </div>
+      </div>
+      <div class="bulk-bar">
+        <span id="catLoteInfo" class="bulk-info">Nenhum selecionado</span>
+        <button type="button" id="catLoteInativar" class="b-off" disabled>Inativar selecionados</button>
+        <button type="button" id="catLoteAtivar" class="b-on" disabled>Ativar selecionados</button>
+        <button type="button" id="catLoteExcluir" class="b-del" disabled title="Exclui do catálogo apenas os itens INATIVOS selecionados">Excluir selecionados</button>
+        <button type="button" id="catLoteLimpar" class="b-clear" disabled>Limpar seleção</button>
       </div>
       <div class="table-wrap scroll-table">
         <table>
           <thead>
             <tr>
-              <th style="cursor:default">Produto</th>
+              <th style="cursor:default;width:1%"><input type="checkbox" id="catSelTodos" class="chk" title="Selecionar todos os itens filtrados (todas as páginas)" /></th>
+              <th data-csort="nome" data-base="Produto" title="Clique para ordenar">Produto</th>
               <th style="cursor:default">Status</th>
-              <th class="num" style="cursor:default">Em uso</th>
+              <th class="num" data-csort="uso" data-base="Em uso" title="Clique para ordenar">Em uso</th>
               <th style="cursor:default;width:1%">Ações</th>
             </tr>
           </thead>
           <tbody id="catBody"></tbody>
           <tfoot>
-            <tr><td id="catCount" colspan="4"></td></tr>
+            <tr><td id="catCount" colspan="5"></td></tr>
           </tfoot>
         </table>
       </div>

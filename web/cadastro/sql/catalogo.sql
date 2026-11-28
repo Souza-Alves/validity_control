@@ -29,6 +29,10 @@ drop policy if exists "catalog_update_anon" on public.tb_catalog;
 create policy "catalog_update_anon" on public.tb_catalog
   for update to anon using (true) with check (true);
 
+drop policy if exists "catalog_delete_anon" on public.tb_catalog;
+create policy "catalog_delete_anon" on public.tb_catalog
+  for delete to anon using (true);
+
 insert into public.tb_catalog (id, name)
 select (extract(epoch from now()) * 1000000)::bigint + row_number() over (order by t.name), t.name
 from (
@@ -63,6 +67,10 @@ create policy "catalog_dev_insert_anon" on public.tb_catalog_dev
 drop policy if exists "catalog_dev_update_anon" on public.tb_catalog_dev;
 create policy "catalog_dev_update_anon" on public.tb_catalog_dev
   for update to anon using (true) with check (true);
+
+drop policy if exists "catalog_dev_delete_anon" on public.tb_catalog_dev;
+create policy "catalog_dev_delete_anon" on public.tb_catalog_dev
+  for delete to anon using (true);
 
 insert into public.tb_catalog_dev (id, name)
 select (extract(epoch from now()) * 1000000)::bigint + row_number() over (order by t.name), t.name

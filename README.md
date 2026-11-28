@@ -233,14 +233,23 @@ A página tem duas abas:
 
 **Catálogo** (gestão dos produtos usados no autocomplete)
 - Formulário **Novo Produto / Editar Produto** com nome e chave **Ativo/Inativo**.
-- **Busca por digitação** (ignora acentos/maiúsculas) e filtro de status; a lista mostra
-  **ativos e inativos** e a coluna **Em uso** (quantos registros da lista de produtos usam o nome).
-- Botões **Editar** e **Ativar/Inativar** em cada linha. Itens **inativos** deixam de
-  aparecer nas sugestões do Cadastro, mas continuam no catálogo.
+- **Busca por digitação** (ignora acentos/maiúsculas) e filtros de **Status** (ativos/inativos) e
+  **Em uso** (em uso / sem uso). A coluna **Em uso** mostra quantos registros da lista de
+  produtos usam o nome.
+- **Ordenar por**: Nome (A → Z / Z → A) ou Em uso (menor → maior / maior → menor); também dá
+  para clicar nos cabeçalhos **Produto** e **Em uso** para alternar a direção.
+- **Ações em lote**: checkbox por linha e no cabeçalho (seleciona **todos os itens do filtro**,
+  em todas as páginas; a seleção só vale para o que está no filtro atual). Botões
+  **Inativar selecionados**, **Ativar selecionados** e **Excluir selecionados** (com
+  confirmação que informa quantos itens e quantos estão em uso).
+- **Excluir** remove do catálogo **apenas itens inativos** (ativos selecionados são ignorados) e
+  **não altera nem apaga produtos**; a ação não pode ser desfeita.
+- Botões **Editar** e **Ativar/Inativar** em cada linha. Itens **inativos** aparecem em vermelho
+  nas sugestões do autocomplete e são reativados ao serem usados.
 - **Renomear propaga**: ao mudar o nome de um item, todos os registros de `tb_products` com o
   nome antigo (inclusive vendidos/vencidos) passam a ter o novo nome, o que também vale para
   a tela **Produtos** do app (depois de sincronizar).
-- Bloqueia nomes duplicados no catálogo. Não há exclusão (use Inativar).
+- Bloqueia nomes duplicados no catálogo.
 - Produtos cadastrados ou importados entram automaticamente no catálogo (como ativos).
 
 **Importar** (mesmas regras da importação do app)
@@ -257,9 +266,9 @@ A página tem duas abas:
 
 **Catálogo de produtos (uma vez)**: rode `web/cadastro/sql/catalogo.sql` no
 *SQL Editor* do Supabase. Ele cria `tb_catalog` e `tb_catalog_dev` (com RLS para a
-chave anon, incluindo UPDATE) e já popula com os nomes existentes. O script é
-idempotente: se você já o rodou antes, rode de novo para criar a coluna `status` e a
-política de UPDATE usadas pela aba **Catálogo**. Enquanto o script não for rodado, o
+chave anon, incluindo UPDATE e DELETE) e já popula com os nomes existentes. O script é
+idempotente: se você já o rodou antes, rode de novo para criar a coluna `status` e as
+políticas de UPDATE e DELETE usadas pela aba **Catálogo**. Enquanto o script não for rodado, o
 autocomplete funciona usando os nomes já cadastrados em `tb_products`.
 
 Para rodar localmente, abra um terminal na pasta do projeto e execute:

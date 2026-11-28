@@ -640,23 +640,94 @@ async function abrirCatalogo() {
   }
 }
 
+const catSelecionados = new Set(); // ids marcados para acao em lote
+let catFiltradosAtuais = []; // itens do filtro atual (todas as paginas)
+
+function catFiltrados() {
+  const termo = norm($('catBusca').value);
+  const filtro = $('catFiltro').value;
+  const uso = $('catUsoFiltro').value;
+  return catTodos
+    .filter((c) => {
+      if (termo && !norm(c.name).includes(termo)) return false;
+      if (filtro && (filtro === 'ativo') !== c.status) return false;
+      if (uso && catUsoCarregado) {
+        const emUso = (catUso.get(chaveNome(c.name)) || 0) > 0;
+        if ((uso === 'uso') !== emUso) return false;
+      }
+      return true;
+    })
+    .sort(catComparador());
+}
+
+// Ordenacao escolhida no seletor "Ordenar por": nome (A-Z / Z-A) ou quantidade em uso (menor / maior).
+function catComparador() {
+  const [campo, dir] = $('catOrdem').value.split('-');
+  const f = dir === 'desc' ? -1 : 1;
+  return (a, b) => {
+    if (campo === 'uso') {
+      const d = (catUso.get(chaveNome(a.name)) || 0) - (catUso.get(chaveNome(b.name)) || 0);
+      if (d) return d * f;
+      return ordenarNomes(a.name, b.name); // desempate sempre A-Z
+    }
+    return ordenarNomes(a.name, b.name) * f;
+  };
+}
+
+function atualizarSetasCatalogo() {
+  const [campo, dir] = $('catOrdem').value.split('-');
+  document.querySelectorAll('#panel-catalogo thead th[data-csort]').forEach((th) => {
+    th.textContent = th.dataset.base + (th.dataset.csort === campo ? (dir === 'asc' ? ' ▲' : ' ▼') : '');
+  });
+}
+
+function atualizarBarraLote() {
+  const n = catSelecionados.size;
+  const total = catFiltradosAtuais.length;
+  $('catLoteInfo').textContent = n ? `${n} selecionado(s) de ${total} filtrado(s)` : 'Nenhum selecionado';
+  const pode = n > 0 && catalogoTemStatus;
+  $('catLoteInativar').disabled = !pode;
+  $('catLoteAtivar').disabled = !pode;
+  $('catLoteExcluir').disabled = !pode;
+  $('catLoteLimpar').disabled = n === 0;
+  const todos = $('catSelTodos');
+  todos.checked = total > 0 && n === total;
+  todos.indeterminate = n > 0 && n < total;
+  todos.disabled = total === 0;
+}
+
 function renderCatalogo() {
   const body = $('catBody');
   const termo = norm($('catBusca').value);
-  const filtro = $('catFiltro').value;
-  const lista = catTodos
-    .filter((c) => (!termo || norm(c.name).includes(termo)) && (!filtro || (filtro === 'ativo') === c.status))
-    .sort((a, b) => ordenarNomes(a.name, b.name));
+  const lista = catFiltrados();
+  catFiltradosAtuais = lista;
+
+  // A selecao so vale para o que esta no filtro atual.
+  const idsFiltrados = new Set(lista.map((c) => c.id));
+  for (const id of [...catSelecionados]) if (!idsFiltrados.has(id)) catSelecionados.delete(id);
 
   body.innerHTML = '';
   if (!lista.length) {
-    body.innerHTML = `<tr><td colspan="4" class="empty">${
+    body.innerHTML = `<tr><td colspan="5" class="empty">${
       catalogoOk ? 'Nenhum produto encontrado.' : 'Catálogo indisponível.'
     }</td></tr>`;
   }
   for (const c of paginar(lista, pgCat)) {
     const tr = document.createElement('tr');
     if (c.id === catEditandoId) tr.className = 'editing';
+
+    const tdSel = document.createElement('td');
+    const chk = document.createElement('input');
+    chk.type = 'checkbox';
+    chk.className = 'chk';
+    chk.checked = catSelecionados.has(c.id);
+    chk.title = 'Selecionar para ação em lote';
+    chk.addEventListener('change', () => {
+      if (chk.checked) catSelecionados.add(c.id);
+      else catSelecionados.delete(c.id);
+      atualizarBarraLote();
+    });
+    tdSel.appendChild(chk);
 
     const tdNome = document.createElement('td');
     tdNome.className = 'nome';
@@ -688,10 +759,97 @@ function renderCatalogo() {
     box.append(ed, tg);
     tdAcoes.appendChild(box);
 
-    tr.append(tdNome, tdSt, tdUso, tdAcoes);
+    tr.append(tdSel, tdNome, tdSt, tdUso, tdAcoes);
     body.appendChild(tr);
   }
-  $('catCount').textContent = `${lista.length} de ${catTodos.length} produto(s)`;
+  atualizarSetasCatalogo();
+  const usoIndisp =
+    ($('catUsoFiltro').value || $('catOrdem').value.startsWith('uso')) && !catUsoCarregado
+      ? ' (contagem de uso indisponível)'
+      : '';
+  $('catCount').textContent = `${lista.length} de ${catTodos.length} produto(s)${usoIndisp}`;
+  atualizarBarraLote();
+}
+
+// Ativa/inativa varios itens do catalogo de uma vez (com confirmacao).
+async function alterarStatusEmLote(ativo) {
+  if (!catalogoTemStatus) return;
+  catMessage('', '');
+  const verbo = ativo ? 'Ativar' : 'Inativar';
+  const alvos = catTodos.filter((c) => catSelecionados.has(c.id) && c.status !== ativo);
+  if (!alvos.length) {
+    return catMessage(`Nenhum dos itens selecionados precisa ser ${ativo ? 'ativado' : 'inativado'}.`, 'error');
+  }
+  const emUso = catUsoCarregado ? alvos.filter((c) => (catUso.get(chaveNome(c.name)) || 0) > 0).length : 0;
+  const aviso = emUso ? `\n\n${emUso} deles estão em uso por produtos (os produtos não são alterados).` : '';
+  if (!confirm(`${verbo} ${alvos.length} item(ns) do catálogo?${aviso}`)) return;
+
+  const botoes = ['catLoteInativar', 'catLoteAtivar', 'catLoteExcluir', 'catLoteLimpar'].map($);
+  botoes.forEach((b) => (b.disabled = true));
+  try {
+    const ids = alvos.map((c) => c.id);
+    for (let i = 0; i < ids.length; i += 100) {
+      const parte = ids.slice(i, i + 100);
+      const { data, error } = await supabase.from(TB_CATALOG).update({ status: ativo }).in('id', parte).select('id');
+      if (error) throw error;
+      if (!data || data.length !== parte.length) {
+        throw new Error('o Supabase não aplicou a alteração em todos os itens (falta a política de UPDATE; rode sql/catalogo.sql)');
+      }
+    }
+    alvos.forEach((c) => (c.status = ativo));
+    catSelecionados.clear();
+    atualizarCatalogoAtivos();
+    renderCatalogo();
+    catMessage(`${alvos.length} item(ns) ${ativo ? 'ativado(s)' : 'inativado(s)'}.`, 'success');
+  } catch (err) {
+    console.error(err);
+    await carregarCatalogo(); // ressincroniza: parte do lote pode ter sido aplicada
+    catMessage(`Erro no lote: ${err.message}. A lista foi recarregada; confira o status dos itens.`, 'error');
+  }
+}
+
+// Exclui do catalogo os itens INATIVOS selecionados (com confirmacao). Os produtos nao sao alterados.
+async function excluirEmLote() {
+  catMessage('', '');
+  const marcados = catTodos.filter((c) => catSelecionados.has(c.id));
+  const alvos = marcados.filter((c) => !c.status);
+  const ignorados = marcados.length - alvos.length;
+  if (!alvos.length) {
+    return catMessage('Só itens inativos podem ser excluídos. Inative os itens antes de excluí-los.', 'error');
+  }
+  const emUso = catUsoCarregado ? alvos.filter((c) => (catUso.get(chaveNome(c.name)) || 0) > 0).length : 0;
+  const avisos =
+    (ignorados ? `\n\n${ignorados} item(ns) ativo(s) selecionado(s) serão ignorados.` : '') +
+    (emUso
+      ? `\n\n${emUso} deles ainda estão em uso por produtos (os produtos não são apagados nem alterados).`
+      : '') +
+    '\n\nEsta ação não pode ser desfeita.';
+  if (!confirm(`Excluir ${alvos.length} item(ns) inativo(s) do catálogo?${avisos}`)) return;
+
+  const botoes = ['catLoteInativar', 'catLoteAtivar', 'catLoteExcluir', 'catLoteLimpar'].map($);
+  botoes.forEach((b) => (b.disabled = true));
+  try {
+    const ids = alvos.map((c) => c.id);
+    for (let i = 0; i < ids.length; i += 100) {
+      const parte = ids.slice(i, i + 100);
+      const { data, error } = await supabase.from(TB_CATALOG).delete().in('id', parte).select('id');
+      if (error) throw error;
+      if (!data || data.length !== parte.length) {
+        throw new Error('o Supabase não excluiu todos os itens (falta a política de DELETE; rode sql/catalogo.sql)');
+      }
+    }
+    const excluidos = new Set(ids);
+    catTodos = catTodos.filter((c) => !excluidos.has(c.id));
+    catSelecionados.clear();
+    if (excluidos.has(catEditandoId)) resetarFormCatalogo();
+    atualizarCatalogoAtivos();
+    renderCatalogo();
+    catMessage(`${alvos.length} item(ns) excluído(s) do catálogo.`, 'success');
+  } catch (err) {
+    console.error(err);
+    await carregarCatalogo(); // ressincroniza: parte do lote pode ter sido excluida
+    catMessage(`Erro ao excluir: ${err.message}. A lista foi recarregada; confira os itens.`, 'error');
+  }
 }
 
 function resetarFormCatalogo() {
@@ -830,6 +988,28 @@ const refiltrarCatalogo = () => {
 };
 $('catBusca').addEventListener('input', refiltrarCatalogo);
 $('catFiltro').addEventListener('change', refiltrarCatalogo);
+$('catUsoFiltro').addEventListener('change', refiltrarCatalogo);
+$('catOrdem').addEventListener('change', refiltrarCatalogo);
+// Clicar no cabecalho alterna a direcao (ou escolhe o campo, comecando do menor/A-Z).
+document.querySelectorAll('#panel-catalogo thead th[data-csort]').forEach((th) =>
+  th.addEventListener('click', () => {
+    const [campo, dir] = $('catOrdem').value.split('-');
+    $('catOrdem').value = th.dataset.csort + '-' + (campo === th.dataset.csort && dir === 'asc' ? 'desc' : 'asc');
+    refiltrarCatalogo();
+  })
+);
+$('catSelTodos').addEventListener('change', () => {
+  if ($('catSelTodos').checked) catFiltradosAtuais.forEach((c) => catSelecionados.add(c.id));
+  else catFiltradosAtuais.forEach((c) => catSelecionados.delete(c.id));
+  renderCatalogo();
+});
+$('catLoteInativar').addEventListener('click', () => alterarStatusEmLote(false));
+$('catLoteAtivar').addEventListener('click', () => alterarStatusEmLote(true));
+$('catLoteExcluir').addEventListener('click', excluirEmLote);
+$('catLoteLimpar').addEventListener('click', () => {
+  catSelecionados.clear();
+  renderCatalogo();
+});
 
 // ===================== Lista =====================
 let produtos = [];
@@ -916,7 +1096,7 @@ function renderLista() {
   $('listCount').textContent = `${lista.length} item(ns)`;
   $('listTotal').textContent = lista.reduce((s, p) => s + p.qtd, 0);
 
-  document.querySelectorAll('thead th[data-sort]').forEach((th) => {
+  document.querySelectorAll('#panel-lista thead th[data-sort]').forEach((th) => {
     const base = th.textContent.replace(/ [▲▼]$/, '');
     th.textContent = base + (th.dataset.sort === sortField ? (sortAsc ? ' ▲' : ' ▼') : '');
   });
@@ -924,7 +1104,7 @@ function renderLista() {
 
 const pgLista = novoPaginador('listPager', () => renderLista());
 
-document.querySelectorAll('thead th[data-sort]').forEach((th) =>
+document.querySelectorAll('#panel-lista thead th[data-sort]').forEach((th) =>
   th.addEventListener('click', () => {
     if (sortField === th.dataset.sort) sortAsc = !sortAsc;
     else {
