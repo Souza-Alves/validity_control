@@ -25,7 +25,8 @@
       padding: 24px;
     }
     .container {
-      max-width: 880px;
+      max-width: 1400px;
+      width: 100%;
       margin: 0 auto;
       background: var(--card);
       border-radius: 12px;
@@ -61,7 +62,15 @@
     .tab.active { color: var(--primary-dark); border-bottom-color: var(--primary); }
     .panel { display: none; }
     .panel.active { display: block; }
-    .form-box { max-width: 480px; margin: 0 auto; }
+    .form-box { max-width: 1000px; margin: 0 auto; }
+    #productForm { display: grid; grid-template-columns: repeat(2, 1fr); gap: 20px 24px; }
+    #productForm .field { margin-bottom: 0; }
+    #productForm button.primary { grid-column: 1 / -1; margin-top: 0; height: 48px; }
+    @media (max-width: 700px) {
+      body { padding: 12px; }
+      .container { padding: 16px; }
+      #productForm { grid-template-columns: 1fr; }
+    }
     .field { margin-bottom: 16px; position: relative; }
     label { display: block; margin-bottom: 6px; font-size: 13px; font-weight: 600; }
     input, select, button {
