@@ -6,7 +6,17 @@ const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBh
 const TB_LOCATION = 'tb_location';
 const TB_PRODUCTS = 'tb_products';
 
-const supabase = supabaseClient.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+const createClient = window.supabase?.createClient;
+if (!createClient) {
+  localSelect.innerHTML = '';
+  const opt = document.createElement('option');
+  opt.value = '';
+  opt.textContent = 'Erro: biblioteca Supabase nao carregou';
+  localSelect.appendChild(opt);
+  throw new Error('window.supabase nao encontrado. Verifique a conexao com a internet ou o CDN.');
+}
+
+const supabase = createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
 
 const localSelect = document.getElementById('local');
 const productForm = document.getElementById('productForm');
@@ -103,7 +113,7 @@ function dataParaSupabase(d) {
 }
 
 function gerarId() {
-  return Date.now();
+  return Date.now() * 1000 + Math.floor(Math.random() * 1000);
 }
 
 productForm.addEventListener('submit', async (e) => {
