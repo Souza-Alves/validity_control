@@ -1,40 +1,95 @@
-// Configuracao do Supabase - use as credenciais do projeto.
+// ===================== Configuracao =====================
 const SUPABASE_URL = 'https://snmbifulthaouoywugrb.supabase.co';
 const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InNubWJpZnVsdGhhb3VveXd1Z3JiIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODA2MTE4NTksImV4cCI6MjA5NjE4Nzg1OX0.2IRdjrtx_GKBgEgmOfeGXwgAdBXUJ1bmhIJQj_Fsir0';
 
-// Tabelas (producao). Altere para *_dev se quiser testar em desenvolvimento.
-const TB_LOCATION = 'tb_location';
-const TB_PRODUCTS = 'tb_products';
+// Use ?dev=1 na URL para apontar para as tabelas de desenvolvimento.
+const DEV = new URLSearchParams(location.search).get('dev') === '1';
+const SUF = DEV ? '_dev' : '';
+const TB_LOCATION = 'tb_location' + SUF;
+const TB_PRODUCTS = 'tb_products' + SUF;
+const TB_CATALOG = 'tb_catalog' + SUF;
 
-const createClient = window.supabase?.createClient;
+const $ = (id) => document.getElementById(id);
+const localSelect = $('local');
+const produtoInput = $('produto');
+const validadeInput = $('validade');
+const submitBtn = $('submitBtn');
+const messageEl = $('message');
+const sugestoesEl = $('suggestions');
+const catalogHint = $('catalogHint');
+
+if (DEV) $('devbar').style.display = 'block';
+
+const createClient = window.supabase && window.supabase.createClient;
 if (!createClient) {
-  localSelect.innerHTML = '';
-  const opt = document.createElement('option');
-  opt.value = '';
-  opt.textContent = 'Erro: biblioteca Supabase nao carregou';
-  localSelect.appendChild(opt);
+  localSelect.innerHTML = '<option value="">Erro: biblioteca Supabase nao carregou</option>';
   throw new Error('window.supabase nao encontrado. Verifique a conexao com a internet ou o CDN.');
 }
-
 const supabase = createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
 
-const localSelect = document.getElementById('local');
-const productForm = document.getElementById('productForm');
-const validadeInput = document.getElementById('validade');
-const submitBtn = document.getElementById('submitBtn');
-const messageEl = document.getElementById('message');
-
-let locais = [];
-
+// ===================== Utilitarios =====================
 function showMessage(text, type) {
   messageEl.textContent = text;
   messageEl.className = 'message ' + (type === 'success' ? 'success' : 'error');
 }
-
 function clearMessage() {
   messageEl.textContent = '';
   messageEl.className = 'message';
 }
+const norm = (s) =>
+  (s || '').toString().normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+
+function gerarId() {
+  return Date.now() * 1000 + Math.floor(Math.random() * 1000);
+}
+
+// Busca todas as linhas (o Supabase limita 1000 por requisicao).
+async function fetchAll(buildQuery) {
+  const pageSize = 1000;
+  let from = 0;
+  const all = [];
+  for (;;) {
+    const { data, error } = await buildQuery().range(from, from + pageSize - 1);
+    if (error) throw error;
+    all.push(...(data || []));
+    if (!data || data.length < pageSize) break;
+    from += pageSize;
+  }
+  return all;
+}
+
+function validarData(d) {
+  if (!/^\d{2}\/\d{2}\/\d{4}$/.test(d)) return false;
+  const [dia, mes, ano] = d.split('/').map(Number);
+  const data = new Date(ano, mes - 1, dia);
+  return data.getFullYear() === ano && data.getMonth() === mes - 1 && data.getDate() === dia;
+}
+const dataParaSupabase = (d) => d.split('/').reverse().join('-');
+const dataParaTela = (iso) => (iso ? iso.split('T')[0].split('-').reverse().join('/') : '');
+
+function aplicarMascaraData(input) {
+  input.addEventListener('input', () => {
+    const v = input.value.replace(/\D/g, '').slice(0, 8);
+    input.value =
+      v.length > 4 ? `${v.slice(0, 2)}/${v.slice(2, 4)}/${v.slice(4)}`
+      : v.length > 2 ? `${v.slice(0, 2)}/${v.slice(2)}`
+      : v;
+  });
+}
+
+// ===================== Abas =====================
+document.querySelectorAll('.tab').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    document.querySelectorAll('.tab').forEach((b) => b.classList.toggle('active', b === btn));
+    document.querySelectorAll('.panel').forEach((p) =>
+      p.classList.toggle('active', p.id === 'panel-' + btn.dataset.tab)
+    );
+    if (btn.dataset.tab === 'lista') carregarLista();
+  });
+});
+
+// ===================== Locais =====================
+let locais = [];
 
 async function carregarLocais() {
   try {
@@ -43,131 +98,184 @@ async function carregarLocais() {
       .select('*')
       .eq('status', true)
       .order('name', { ascending: true });
-
     if (error) throw error;
-
     locais = data || [];
-    localSelect.innerHTML = '';
 
-    const defaultOpt = document.createElement('option');
-    defaultOpt.value = '';
-    defaultOpt.textContent = 'Selecione o local';
-    localSelect.appendChild(defaultOpt);
-
-    if (locais.length === 0) {
-      const opt = document.createElement('option');
-      opt.value = '';
-      opt.textContent = 'Nenhum local ativo encontrado';
-      localSelect.appendChild(opt);
-      return;
-    }
-
+    localSelect.innerHTML = '<option value="">Selecione o local</option>';
+    $('fLocal').innerHTML = '<option value="">Todos</option>';
     for (const l of locais) {
-      const opt = document.createElement('option');
-      opt.value = String(l.id);
-      opt.textContent = l.name || `Local ${l.id}`;
-      opt.dataset.nome = l.name || '';
+      const nome = l.name || `Local ${l.id}`;
+      const opt = new Option(nome, String(l.id));
+      opt.dataset.nome = nome;
       localSelect.appendChild(opt);
+      $('fLocal').appendChild(new Option(nome, String(l.id)));
     }
+    if (locais.length === 0) localSelect.options[0].textContent = 'Nenhum local ativo encontrado';
   } catch (err) {
     console.error(err);
-    localSelect.innerHTML = '';
-    const opt = document.createElement('option');
-    opt.value = '';
-    opt.textContent = 'Erro ao carregar locais';
-    localSelect.appendChild(opt);
+    localSelect.innerHTML = '<option value="">Erro ao carregar locais</option>';
     showMessage('Erro ao carregar locais: ' + err.message, 'error');
   }
 }
 
-function aplicarMascaraData(input) {
-  input.addEventListener('input', (e) => {
-    let valor = input.value.replace(/\D/g, '');
-    if (valor.length > 8) valor = valor.slice(0, 8);
-    let formatado = '';
-    if (valor.length > 4) {
-      formatado = `${valor.slice(0, 2)}/${valor.slice(2, 4)}/${valor.slice(4)}`;
-    } else if (valor.length > 2) {
-      formatado = `${valor.slice(0, 2)}/${valor.slice(2)}`;
-    } else {
-      formatado = valor;
+// ===================== Catalogo + autocomplete =====================
+let catalogo = []; // nomes
+let catalogoOk = false; // true quando a tabela tb_catalog existe
+
+async function carregarCatalogo() {
+  try {
+    const rows = await fetchAll(() => supabase.from(TB_CATALOG).select('name').order('name'));
+    catalogo = rows.map((r) => r.name).filter(Boolean);
+    catalogoOk = true;
+    catalogHint.textContent = `${catalogo.length} produto(s) no catálogo.`;
+  } catch (err) {
+    // Tabela de catalogo ainda nao criada: usa os nomes ja cadastrados em tb_products.
+    console.warn('Catalogo indisponivel, usando nomes de tb_products:', err.message);
+    catalogoOk = false;
+    try {
+      const rows = await fetchAll(() => supabase.from(TB_PRODUCTS).select('name').order('name'));
+      const vistos = new Map();
+      for (const r of rows) {
+        const n = (r.name || '').trim();
+        if (n && !vistos.has(norm(n))) vistos.set(norm(n), n);
+      }
+      catalogo = [...vistos.values()].sort((a, b) => a.localeCompare(b, 'pt-BR'));
+      catalogHint.textContent =
+        'Catálogo não criado: sugestões vêm dos produtos já cadastrados (rode sql/catalogo.sql).';
+    } catch (e) {
+      catalogo = [];
     }
-    input.value = formatado;
+  }
+}
+
+let sugestoes = [];
+let sugIdx = -1;
+
+function destacar(nome, termo) {
+  const i = norm(nome).indexOf(termo);
+  if (i < 0 || !termo) return document.createTextNode(nome);
+  const frag = document.createDocumentFragment();
+  frag.append(nome.slice(0, i));
+  const m = document.createElement('mark');
+  m.textContent = nome.slice(i, i + termo.length);
+  frag.append(m, nome.slice(i + termo.length));
+  return frag;
+}
+
+function renderSugestoes() {
+  const termo = norm(produtoInput.value);
+  sugestoes = [];
+  sugIdx = -1;
+  if (termo) {
+    const comeca = [];
+    const contem = [];
+    for (const n of catalogo) {
+      const p = norm(n).indexOf(termo);
+      if (p === 0) comeca.push(n);
+      else if (p > 0) contem.push(n);
+    }
+    sugestoes = [...comeca, ...contem].slice(0, 8);
+  }
+  sugestoesEl.innerHTML = '';
+  sugestoes.forEach((nome, i) => {
+    const li = document.createElement('li');
+    li.appendChild(destacar(nome, termo));
+    li.addEventListener('mousedown', (e) => {
+      e.preventDefault();
+      escolherSugestao(i);
+    });
+    sugestoesEl.appendChild(li);
   });
+  sugestoesEl.style.display = sugestoes.length ? 'block' : 'none';
 }
 
-function validarData(d) {
-  if (!/^\d{2}\/\d{2}\/\d{4}$/.test(d)) return false;
-  const [dia, mes, ano] = d.split('/').map(Number);
-  const data = new Date(ano, mes - 1, dia);
-  return (
-    data.getFullYear() === ano &&
-    data.getMonth() === mes - 1 &&
-    data.getDate() === dia
-  );
+function marcarAtiva() {
+  [...sugestoesEl.children].forEach((li, i) => li.classList.toggle('active', i === sugIdx));
+  const ativo = sugestoesEl.children[sugIdx];
+  if (ativo) ativo.scrollIntoView({ block: 'nearest' });
 }
 
-function dataParaSupabase(d) {
-  const [dia, mes, ano] = d.split('/');
-  return `${ano}-${mes}-${dia}`;
+function escolherSugestao(i) {
+  produtoInput.value = sugestoes[i];
+  sugestoesEl.style.display = 'none';
+  $('quantidade').focus();
 }
 
-function gerarId() {
-  return Date.now() * 1000 + Math.floor(Math.random() * 1000);
+produtoInput.addEventListener('input', renderSugestoes);
+produtoInput.addEventListener('focus', renderSugestoes);
+produtoInput.addEventListener('blur', () => setTimeout(() => (sugestoesEl.style.display = 'none'), 120));
+produtoInput.addEventListener('keydown', (e) => {
+  if (!sugestoes.length || sugestoesEl.style.display === 'none') return;
+  if (e.key === 'ArrowDown') {
+    e.preventDefault();
+    sugIdx = (sugIdx + 1) % sugestoes.length;
+    marcarAtiva();
+  } else if (e.key === 'ArrowUp') {
+    e.preventDefault();
+    sugIdx = (sugIdx - 1 + sugestoes.length) % sugestoes.length;
+    marcarAtiva();
+  } else if (e.key === 'Enter' && sugIdx >= 0) {
+    e.preventDefault();
+    escolherSugestao(sugIdx);
+  } else if (e.key === 'Escape') {
+    sugestoesEl.style.display = 'none';
+  }
+});
+
+async function registrarNoCatalogo(nome) {
+  if (!catalogoOk) return;
+  if (catalogo.some((n) => norm(n) === norm(nome))) return;
+  const { error } = await supabase.from(TB_CATALOG).insert([{ id: gerarId(), name: nome }]);
+  if (error) {
+    console.warn('Nao foi possivel registrar no catalogo:', error.message);
+    return;
+  }
+  catalogo.push(nome);
+  catalogo.sort((a, b) => a.localeCompare(b, 'pt-BR'));
+  catalogHint.textContent = `${catalogo.length} produto(s) no catálogo.`;
 }
 
-productForm.addEventListener('submit', async (e) => {
+// ===================== Cadastro =====================
+$('productForm').addEventListener('submit', async (e) => {
   e.preventDefault();
   clearMessage();
 
   const localId = localSelect.value;
   const localNome = localSelect.options[localSelect.selectedIndex].dataset.nome || '';
-  const nome = document.getElementById('produto').value.trim();
-  const quantidade = parseInt(document.getElementById('quantidade').value, 10);
+  const nome = produtoInput.value.trim();
+  const quantidade = parseInt($('quantidade').value, 10);
   const validade = validadeInput.value;
 
-  if (!localId) {
-    showMessage('Selecione um local.', 'error');
-    return;
-  }
-  if (!nome) {
-    showMessage('Informe o nome do produto.', 'error');
-    return;
-  }
-  if (isNaN(quantidade) || quantidade < 0) {
-    showMessage('Informe uma quantidade valida.', 'error');
-    return;
-  }
-  if (!validarData(validade)) {
-    showMessage('Data de validade invalida. Use DD/MM/AAAA.', 'error');
-    return;
-  }
+  if (!localId) return showMessage('Selecione um local.', 'error');
+  if (!nome) return showMessage('Informe o nome do produto.', 'error');
+  if (isNaN(quantidade) || quantidade < 0) return showMessage('Informe uma quantidade valida.', 'error');
+  if (!validarData(validade)) return showMessage('Data de validade invalida. Use DD/MM/AAAA.', 'error');
 
   submitBtn.disabled = true;
   const originalText = submitBtn.textContent;
   submitBtn.innerHTML = '<span class="loading"></span> Salvando...';
 
   try {
-    const registro = {
-      id: gerarId(),
-      id_location: parseInt(localId, 10),
-      name: nome,
-      amount: quantidade,
-      exp_date: dataParaSupabase(validade),
-      situation: '',
-      status: '',
-    };
-
-    const { error } = await supabase.from(TB_PRODUCTS).insert([registro]);
-
+    const { error } = await supabase.from(TB_PRODUCTS).insert([
+      {
+        id: gerarId(),
+        id_location: parseInt(localId, 10),
+        name: nome,
+        amount: quantidade,
+        exp_date: dataParaSupabase(validade),
+        situation: '',
+        status: '',
+      },
+    ]);
     if (error) throw error;
 
-    showMessage(
-      `Produto "${nome}" cadastrado com sucesso em ${localNome}.`,
-      'success'
-    );
-    productForm.reset();
-    await carregarLocais();
+    await registrarNoCatalogo(nome);
+    showMessage(`Produto "${nome}" cadastrado com sucesso em ${localNome}.`, 'success');
+    const manterLocal = localSelect.value;
+    $('productForm').reset();
+    localSelect.value = manterLocal;
+    produtoInput.focus();
+    listaCarregada = false;
   } catch (err) {
     console.error(err);
     showMessage('Erro ao cadastrar produto: ' + err.message, 'error');
@@ -177,5 +285,113 @@ productForm.addEventListener('submit', async (e) => {
   }
 });
 
+// ===================== Lista =====================
+let produtos = [];
+let listaCarregada = false;
+let sortField = 'validade';
+let sortAsc = true;
+
+async function carregarLista() {
+  if (listaCarregada) return renderLista();
+  $('listBody').innerHTML = '<tr><td colspan="4" class="empty">Carregando...</td></tr>';
+  try {
+    const ativos = new Set(locais.map((l) => String(l.id)));
+    const rows = await fetchAll(() =>
+      supabase.from(TB_PRODUCTS).select(`*, ${TB_LOCATION}(name)`).order('id')
+    );
+    // Mesma regra da tela Produtos do app: so ativos, de locais ativos.
+    produtos = rows
+      .filter((r) => ativos.has(String(r.id_location)))
+      .filter((r) => r.situation !== 'Vendido' && r.situation !== 'Vencido')
+      .map((r) => ({
+        localId: String(r.id_location),
+        local: (r[TB_LOCATION] && r[TB_LOCATION].name) || '',
+        qtd: Number(r.amount) || 0,
+        produto: r.name || '',
+        validade: r.exp_date ? r.exp_date.split('T')[0] : '',
+      }));
+    listaCarregada = true;
+    renderLista();
+  } catch (err) {
+    console.error(err);
+    $('listBody').innerHTML = '';
+    const td = document.createElement('td');
+    td.colSpan = 4;
+    td.className = 'empty';
+    td.textContent = 'Erro ao carregar produtos: ' + err.message;
+    const tr = document.createElement('tr');
+    tr.appendChild(td);
+    $('listBody').appendChild(tr);
+  }
+}
+
+function filtrarLista() {
+  const loc = $('fLocal').value;
+  const busca = norm($('fBusca').value);
+  const de = $('fDe').value;
+  const ate = $('fAte').value;
+  return produtos.filter((p) => {
+    if (loc && p.localId !== loc) return false;
+    if (busca && !norm(p.produto).includes(busca)) return false;
+    if (de && (!p.validade || p.validade < de)) return false;
+    if (ate && (!p.validade || p.validade > ate)) return false;
+    return true;
+  });
+}
+
+function renderLista() {
+  const lista = filtrarLista().sort((a, b) => {
+    const va = a[sortField];
+    const vb = b[sortField];
+    const c = typeof va === 'number' ? va - vb : String(va).localeCompare(String(vb), 'pt-BR');
+    return sortAsc ? c : -c;
+  });
+
+  const body = $('listBody');
+  body.innerHTML = '';
+  if (lista.length === 0) {
+    body.innerHTML = '<tr><td colspan="4" class="empty">Nenhum produto encontrado.</td></tr>';
+  }
+  for (const p of lista) {
+    const tr = document.createElement('tr');
+    const cols = [p.local, String(p.qtd), p.produto, dataParaTela(p.validade)];
+    cols.forEach((txt, i) => {
+      const td = document.createElement('td');
+      td.textContent = txt;
+      if (i === 1) td.className = 'num';
+      tr.appendChild(td);
+    });
+    body.appendChild(tr);
+  }
+  $('listCount').textContent = `${lista.length} item(ns)`;
+  $('listTotal').textContent = lista.reduce((s, p) => s + p.qtd, 0);
+
+  document.querySelectorAll('thead th').forEach((th) => {
+    const base = th.textContent.replace(/ [▲▼]$/, '');
+    th.textContent = base + (th.dataset.sort === sortField ? (sortAsc ? ' ▲' : ' ▼') : '');
+  });
+}
+
+document.querySelectorAll('thead th').forEach((th) =>
+  th.addEventListener('click', () => {
+    if (sortField === th.dataset.sort) sortAsc = !sortAsc;
+    else {
+      sortField = th.dataset.sort;
+      sortAsc = true;
+    }
+    renderLista();
+  })
+);
+['fLocal', 'fBusca', 'fDe', 'fAte'].forEach((id) => {
+  $(id).addEventListener('input', renderLista);
+  $(id).addEventListener('change', renderLista);
+});
+$('fLimpar').addEventListener('click', () => {
+  ['fLocal', 'fBusca', 'fDe', 'fAte'].forEach((id) => ($(id).value = ''));
+  renderLista();
+});
+
+// ===================== Inicializacao =====================
 aplicarMascaraData(validadeInput);
 carregarLocais();
+carregarCatalogo();

@@ -190,10 +190,26 @@ Existe uma página HTML simples em `web/cadastro/` para cadastrar produtos diret
 Supabase, sem precisar compilar o app Flutter. Útil para usar no computador enquanto
 os operadores preenchem os dados.
 
-A página oferece:
+A página tem duas abas:
+
+**Cadastro**
 - Combo de **locais ativos** carregados do Supabase.
-- Campos **Produto**, **Quantidade** e **Validade** com máscara `DD/MM/AAAA`.
-- Inserção direta na tabela `tb_products` (produção) do Supabase.
+- Campo **Produto** pesquisável com **autocomplete** (filtra enquanto digita, ignora
+  acentos/maiúsculas, navegação por setas + Enter).
+- Campos **Quantidade** e **Validade** (máscara `DD/MM/AAAA`).
+- Inserção direta na tabela `tb_products`; o nome do produto é registrado
+  automaticamente no catálogo (`tb_catalog`) se ainda não existir.
+
+**Lista de produtos**
+- Mesma regra da tela Produtos do app: só produtos **ativos** (sem `Vendido`/`Vencido`)
+  de locais **ativos**.
+- Filtros por **local**, **produto** (pesquisa) e **período de validade**; ordenação ao
+  clicar no cabeçalho; total de quantidade no rodapé.
+
+**Catálogo de produtos (uma vez)**: rode `web/cadastro/sql/catalogo.sql` no
+*SQL Editor* do Supabase. Ele cria `tb_catalog` e `tb_catalog_dev` (com RLS para a
+chave anon) e já popula com os nomes existentes. Enquanto o script não for rodado, o
+autocomplete funciona usando os nomes já cadastrados em `tb_products`.
 
 Para rodar localmente, abra um terminal na pasta do projeto e execute:
 
@@ -208,9 +224,9 @@ Depois acesse no navegador:
 http://localhost:8080/cadastro
 ```
 
-> Para apontar para as tabelas de desenvolvimento (`tb_location_dev` /
-> `tb_products_dev`), edite as constantes `TB_LOCATION` e `TB_PRODUCTS` no arquivo
-> `web/cadastro/app.js`.
+> Para usar as tabelas de desenvolvimento (`tb_location_dev` / `tb_products_dev` /
+> `tb_catalog_dev`), acesse `http://localhost:8080/cadastro?dev=1`. Um banner laranja
+> **MODO DESENVOLVEDOR** é exibido nesse caso.
 
 ### Qualidade
 

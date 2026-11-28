@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Cadastro de Produtos</title>
+  <title>Controle de Validades - Web</title>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.47.0/dist/umd/supabase.min.js"></script>
   <style>
     :root {
@@ -25,33 +25,45 @@
       padding: 24px;
     }
     .container {
-      max-width: 480px;
+      max-width: 880px;
       margin: 0 auto;
       background: var(--card);
       border-radius: 12px;
       box-shadow: 0 2px 8px rgba(0,0,0,0.08);
       padding: 24px;
     }
-    h1 {
-      margin: 0 0 8px;
-      font-size: 22px;
-      color: var(--primary-dark);
-    }
-    p.subtitle {
-      margin: 0 0 24px;
-      color: var(--muted);
-      font-size: 14px;
-    }
-    .field {
+    .devbar {
+      display: none;
+      background: #FF5722;
+      color: #fff;
+      font-weight: 700;
+      text-align: center;
+      padding: 6px;
+      border-radius: 8px;
       margin-bottom: 16px;
-    }
-    label {
-      display: block;
-      margin-bottom: 6px;
       font-size: 13px;
-      font-weight: 600;
-      color: var(--text);
     }
+    h1 { margin: 0 0 16px; font-size: 22px; color: var(--primary-dark); }
+    .tabs { display: flex; gap: 8px; margin-bottom: 20px; border-bottom: 2px solid var(--border); }
+    .tab {
+      width: auto;
+      background: none;
+      border: none;
+      border-bottom: 3px solid transparent;
+      border-radius: 0;
+      padding: 10px 16px;
+      margin: 0 0 -2px;
+      color: var(--muted);
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .tab:hover { background: none; color: var(--primary-dark); }
+    .tab.active { color: var(--primary-dark); border-bottom-color: var(--primary); }
+    .panel { display: none; }
+    .panel.active { display: block; }
+    .form-box { max-width: 480px; margin: 0 auto; }
+    .field { margin-bottom: 16px; position: relative; }
+    label { display: block; margin-bottom: 6px; font-size: 13px; font-weight: 600; }
     input, select, button {
       width: 100%;
       padding: 12px;
@@ -59,12 +71,10 @@
       border-radius: 8px;
       font-size: 15px;
       outline: none;
+      font-family: inherit;
     }
-    input:focus, select:focus {
-      border-color: var(--primary);
-      box-shadow: 0 0 0 2px rgba(123, 173, 72, 0.2);
-    }
-    button {
+    input:focus, select:focus { border-color: var(--primary); box-shadow: 0 0 0 2px rgba(123,173,72,.2); }
+    button.primary {
       background: var(--primary);
       color: white;
       border: none;
@@ -72,69 +82,136 @@
       cursor: pointer;
       margin-top: 8px;
     }
-    button:hover { background: var(--primary-dark); }
+    button.primary:hover { background: var(--primary-dark); }
     button:disabled { background: #A0B588; cursor: not-allowed; }
-    .message {
-      margin-top: 16px;
-      padding: 12px;
-      border-radius: 8px;
-      font-size: 14px;
-      display: none;
-    }
+    .message { margin-top: 16px; padding: 12px; border-radius: 8px; font-size: 14px; display: none; }
     .message.success { background: #EAF6E0; color: var(--primary-dark); display: block; }
     .message.error { background: #FCEAE8; color: var(--danger); display: block; }
+    .hint { font-size: 12px; color: var(--muted); margin-top: 4px; }
     .loading {
-      display: inline-block;
-      width: 16px;
-      height: 16px;
-      border: 2px solid #fff;
-      border-top-color: transparent;
-      border-radius: 50%;
-      animation: spin 1s linear infinite;
-      vertical-align: middle;
-      margin-right: 8px;
+      display: inline-block; width: 16px; height: 16px;
+      border: 2px solid #fff; border-top-color: transparent; border-radius: 50%;
+      animation: spin 1s linear infinite; vertical-align: middle; margin-right: 8px;
     }
     @keyframes spin { to { transform: rotate(360deg); } }
-    .date-hint {
-      font-size: 12px;
-      color: var(--muted);
-      margin-top: 4px;
+
+    .suggestions {
+      position: absolute; left: 0; right: 0; top: 100%;
+      background: #fff; border: 1px solid var(--border); border-radius: 8px;
+      margin: 4px 0 0; padding: 4px 0; list-style: none;
+      max-height: 240px; overflow-y: auto; z-index: 10;
+      box-shadow: 0 4px 12px rgba(0,0,0,.12); display: none;
     }
+    .suggestions li { padding: 10px 12px; cursor: pointer; font-size: 14px; }
+    .suggestions li.active, .suggestions li:hover { background: #EAF6E0; }
+    .suggestions li mark { background: none; color: var(--primary-dark); font-weight: 700; }
+
+    .filters { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; margin-bottom: 16px; }
+    .filters .field { margin-bottom: 0; }
+    .filters input, .filters select { padding: 8px 10px; font-size: 14px; }
+    .filters button.link {
+      width: auto; background: none; border: none; color: var(--primary-dark);
+      font-weight: 600; cursor: pointer; padding: 8px 0; text-align: left;
+    }
+    .table-wrap { overflow-x: auto; border: 1px solid var(--primary); border-radius: 10px; }
+    table { width: 100%; border-collapse: collapse; font-size: 14px; }
+    thead th {
+      background: var(--primary); color: #fff; text-align: left;
+      padding: 10px 12px; cursor: pointer; user-select: none; white-space: nowrap;
+    }
+    thead th.num, td.num { text-align: right; }
+    tbody td { padding: 10px 12px; border-top: 1px solid var(--border); }
+    tbody tr:nth-child(even) { background: #FAFBF8; }
+    tfoot td { padding: 10px 12px; font-weight: 700; background: var(--bg); border-top: 2px solid var(--border); }
+    .empty { text-align: center; color: var(--muted); padding: 32px 0; }
   </style>
 </head>
 <body>
   <div class="container">
-    <h1>Cadastro de Produto</h1>
-    <p class="subtitle">Preencha os dados para incluir na base.</p>
+    <div id="devbar" class="devbar">MODO DESENVOLVEDOR (tabelas _dev)</div>
+    <h1>Controle de Validades</h1>
 
-    <form id="productForm">
-      <div class="field">
-        <label for="local">Local</label>
-        <select id="local" required>
-          <option value="">Carregando locais...</option>
-        </select>
+    <div class="tabs">
+      <button type="button" class="tab active" data-tab="cadastro">Cadastro</button>
+      <button type="button" class="tab" data-tab="lista">Lista de produtos</button>
+    </div>
+
+    <section id="panel-cadastro" class="panel active">
+      <div class="form-box">
+        <form id="productForm" autocomplete="off">
+          <div class="field">
+            <label for="local">Local</label>
+            <select id="local" required>
+              <option value="">Carregando locais...</option>
+            </select>
+          </div>
+
+          <div class="field">
+            <label for="produto">Produto</label>
+            <input type="text" id="produto" required placeholder="Digite para pesquisar..." autocomplete="off" />
+            <ul id="suggestions" class="suggestions"></ul>
+            <div class="hint" id="catalogHint"></div>
+          </div>
+
+          <div class="field">
+            <label for="quantidade">Quantidade</label>
+            <input type="number" id="quantidade" min="0" required placeholder="0" />
+          </div>
+
+          <div class="field">
+            <label for="validade">Validade</label>
+            <input type="text" id="validade" maxlength="10" required placeholder="DD/MM/AAAA" inputmode="numeric" />
+            <div class="hint">Formato: DD/MM/AAAA</div>
+          </div>
+
+          <button type="submit" id="submitBtn" class="primary">Salvar Produto</button>
+        </form>
+        <div id="message" class="message"></div>
       </div>
+    </section>
 
-      <div class="field">
-        <label for="produto">Produto</label>
-        <input type="text" id="produto" required placeholder="Ex: Arroz 5kg" />
+    <section id="panel-lista" class="panel">
+      <div class="filters">
+        <div class="field">
+          <label for="fLocal">Local</label>
+          <select id="fLocal"><option value="">Todos</option></select>
+        </div>
+        <div class="field">
+          <label for="fBusca">Produto</label>
+          <input type="search" id="fBusca" placeholder="Pesquisar produto..." />
+        </div>
+        <div class="field">
+          <label for="fDe">Validade de</label>
+          <input type="date" id="fDe" />
+        </div>
+        <div class="field">
+          <label for="fAte">Validade até</label>
+          <input type="date" id="fAte" />
+        </div>
       </div>
+      <button type="button" id="fLimpar" class="link filters-clear" style="width:auto;background:none;border:none;color:var(--primary-dark);font-weight:600;cursor:pointer;padding:0 0 12px">Limpar filtros</button>
 
-      <div class="field">
-        <label for="quantidade">Quantidade</label>
-        <input type="number" id="quantidade" min="0" required placeholder="0" />
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th data-sort="local">Local</th>
+              <th data-sort="qtd" class="num">Qtd</th>
+              <th data-sort="produto">Produto</th>
+              <th data-sort="validade">Validade</th>
+            </tr>
+          </thead>
+          <tbody id="listBody"></tbody>
+          <tfoot>
+            <tr>
+              <td id="listCount" colspan="1"></td>
+              <td id="listTotal" class="num"></td>
+              <td colspan="2"></td>
+            </tr>
+          </tfoot>
+        </table>
       </div>
-
-      <div class="field">
-        <label for="validade">Validade</label>
-        <input type="text" id="validade" maxlength="10" required placeholder="DD/MM/AAAA" />
-        <div class="date-hint">Formato: DD/MM/AAAA</div>
-      </div>
-
-      <button type="submit" id="submitBtn">Salvar Produto</button>
-    </form>
-
-    <div id="message" class="message"></div>
+    </section>
   </div>
 
   <script src="app.js"></script>
