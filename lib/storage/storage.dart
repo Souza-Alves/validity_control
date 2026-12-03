@@ -319,6 +319,27 @@ Future<void> _ensureMigration() async {
   await _setFlag(_migratedKey);
 }
 
+/// Le TODAS as linhas de uma tabela. O Supabase limita cada consulta (1000 linhas
+/// por padrao); sem paginar, registros alem do limite nunca chegariam ao app.
+/// Pagina ordenando por `id` e segue ate a pagina vir vazia, o que tambem funciona
+/// se o servidor devolver menos linhas do que o tamanho pedido.
+Future<List<dynamic>> _fetchAll(String table, String columns) async {
+  const pageSize = 1000;
+  final all = <dynamic>[];
+  var from = 0;
+  while (true) {
+    final page = await supabase
+        .from(table)
+        .select(columns)
+        .order('id')
+        .range(from, from + pageSize - 1);
+    if (page.isEmpty) break;
+    all.addAll(page);
+    from += page.length;
+  }
+  return all;
+}
+
 Future<void> _doSync() async {
   if (!await isOnline()) return;
 
@@ -336,10 +357,8 @@ Future<void> _doSync() async {
     await _writeQueue(current);
   }
 
-  final locaisRes = await supabase.from(_tbLocation).select('*');
-  final produtosRes = await supabase
-      .from(_tbProducts)
-      .select('*, $_tbLocation(name)');
+  final locaisRes = await _fetchAll(_tbLocation, '*');
+  final produtosRes = await _fetchAll(_tbProducts, '*, $_tbLocation(name)');
 
   // Reverifica a fila antes de sobrescrever o cache: se novas ops foram
   // enfileiradas durante o fetch, pula a sobrescrita para não esconder
@@ -348,10 +367,10 @@ Future<void> _doSync() async {
   if (pending.isNotEmpty) return;
 
   final fresh = _WorkbookData(
-    locais: (locaisRes as List<dynamic>)
+    locais: locaisRes
         .map((e) => _fromDbLocal(e as Map<String, dynamic>))
         .toList(),
-    produtos: (produtosRes as List<dynamic>)
+    produtos: produtosRes
         .map((e) => _fromDbProduto(e as Map<String, dynamic>))
         .toList(),
   );
