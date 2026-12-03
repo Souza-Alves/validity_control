@@ -660,9 +660,11 @@ function catFiltrados() {
     .sort(catComparador());
 }
 
-// Ordenacao escolhida no seletor "Ordenar por": nome (A-Z / Z-A) ou quantidade em uso (menor / maior).
+// Ordenacao escolhida clicando nos cabecalhos: nome (A-Z / Z-A) ou quantidade em uso (menor / maior).
+let catOrdem = 'nome-asc';
+
 function catComparador() {
-  const [campo, dir] = $('catOrdem').value.split('-');
+  const [campo, dir] = catOrdem.split('-');
   const f = dir === 'desc' ? -1 : 1;
   return (a, b) => {
     if (campo === 'uso') {
@@ -675,7 +677,7 @@ function catComparador() {
 }
 
 function atualizarSetasCatalogo() {
-  const [campo, dir] = $('catOrdem').value.split('-');
+  const [campo, dir] = catOrdem.split('-');
   document.querySelectorAll('#panel-catalogo thead th[data-csort]').forEach((th) => {
     th.textContent = th.dataset.base + (th.dataset.csort === campo ? (dir === 'asc' ? ' ▲' : ' ▼') : '');
   });
@@ -764,7 +766,7 @@ function renderCatalogo() {
   }
   atualizarSetasCatalogo();
   const usoIndisp =
-    ($('catUsoFiltro').value || $('catOrdem').value.startsWith('uso')) && !catUsoCarregado
+    ($('catUsoFiltro').value || catOrdem.startsWith('uso')) && !catUsoCarregado
       ? ' (contagem de uso indisponível)'
       : '';
   $('catCount').textContent = `${lista.length} de ${catTodos.length} produto(s)${usoIndisp}`;
@@ -989,12 +991,11 @@ const refiltrarCatalogo = () => {
 $('catBusca').addEventListener('input', refiltrarCatalogo);
 $('catFiltro').addEventListener('change', refiltrarCatalogo);
 $('catUsoFiltro').addEventListener('change', refiltrarCatalogo);
-$('catOrdem').addEventListener('change', refiltrarCatalogo);
 // Clicar no cabecalho alterna a direcao (ou escolhe o campo, comecando do menor/A-Z).
 document.querySelectorAll('#panel-catalogo thead th[data-csort]').forEach((th) =>
   th.addEventListener('click', () => {
-    const [campo, dir] = $('catOrdem').value.split('-');
-    $('catOrdem').value = th.dataset.csort + '-' + (campo === th.dataset.csort && dir === 'asc' ? 'desc' : 'asc');
+    const [campo, dir] = catOrdem.split('-');
+    catOrdem = th.dataset.csort + '-' + (campo === th.dataset.csort && dir === 'asc' ? 'desc' : 'asc');
     refiltrarCatalogo();
   })
 );

@@ -236,8 +236,8 @@ A página tem duas abas:
 - **Busca por digitação** (ignora acentos/maiúsculas) e filtros de **Status** (ativos/inativos) e
   **Em uso** (em uso / sem uso). A coluna **Em uso** mostra quantos registros da lista de
   produtos usam o nome.
-- **Ordenar por**: Nome (A → Z / Z → A) ou Em uso (menor → maior / maior → menor); também dá
-  para clicar nos cabeçalhos **Produto** e **Em uso** para alternar a direção.
+- **Ordenação**: clique nos cabeçalhos **Produto** (A → Z / Z → A) ou **Em uso** (menor →
+  maior / maior → menor) para alternar a direção (seta ▲/▼ no cabeçalho).
 - **Ações em lote**: checkbox por linha e no cabeçalho (seleciona **todos os itens do filtro**,
   em todas as páginas; a seleção só vale para o que está no filtro atual). Botões
   **Inativar selecionados**, **Ativar selecionados** e **Excluir selecionados** (com
